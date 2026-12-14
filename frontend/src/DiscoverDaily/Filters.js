@@ -413,6 +413,15 @@ export default function DiscoverDailyFilters() {
           style={{ marginBottom: 16 }}
         >
           Stats
+        </button>{' '}
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = `${window.location.origin}/preview`;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Dry run
         </button>
         {message ? <p style={{ color: '#1db954' }}>{message}</p> : null}
 

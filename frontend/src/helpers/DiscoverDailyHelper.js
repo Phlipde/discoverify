@@ -182,6 +182,13 @@ class DiscoverDailyHelper {
     });
   }
 
+  static preview(userId, refreshToken, profileId, overrides = null) {
+    return DiscoverDailyHelper.authedPost('preview', userId, refreshToken, {
+      profileId,
+      overrides,
+    });
+  }
+
   static getStats(userId, refreshToken) {
     return DiscoverDailyHelper.authedPost('stats', userId, refreshToken);
   }

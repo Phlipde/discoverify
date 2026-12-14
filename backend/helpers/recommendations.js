@@ -221,20 +221,31 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
 
   let ids = await fromReccoBeats(seedTracks, options, extra.negativeSeeds || []);
   const source = { reccobeats: ids.length, lastfm: 0 };
+  if (extra.explain) {
+    // dry run: remember where each candidate came from
+    extra.explain.seedIds = seedTracks;
+    ids.forEach((id) => extra.explain.set(id, { source: 'reccobeats' }));
+  }
 
   if (ids.length < MIN_CANDIDATES && process.env.LASTFM_API_KEY) {
     const seedInfo = (await loadTracks(seedTracks, accessToken)).map((t) => ({
       name: t.name,
       artist: t.artists && t.artists[0] && t.artists[0].name,
     }));
-    const extra = await fromLastFm(seedInfo, accessToken, MAX_CANDIDATES - ids.length);
-    source.lastfm = extra.length;
-    ids = ids.concat(extra);
+    const lastfmIds = await fromLastFm(seedInfo, accessToken, MAX_CANDIDATES - ids.length);
+    source.lastfm = lastfmIds.length;
+    if (extra.explain) {
+      lastfmIds.forEach((id) => {
+        if (!extra.explain.has(id)) extra.explain.set(id, { source: 'lastfm' });
+      });
+    }
+    ids = ids.concat(lastfmIds);
   }
 
   const seedSet = new Set(seedTracks);
   ids = [...new Set(ids)].filter((id) => !seedSet.has(id));
-  ids = shuffle(ids).slice(0, MAX_CANDIDATES);
+  // a comparison needs the same order for both runs
+  ids = (extra.noShuffle ? ids : shuffle(ids)).slice(0, MAX_CANDIDATES);
 
   const tracks = await loadTracks(ids, accessToken);
 
@@ -261,5 +272,6 @@ module.exports = {
   getCandidates,
   loadTracks,
   reccoBeatsUrl,
+  tracksForArtists,
   spotifyIdFromHref,
 };
