@@ -349,7 +349,7 @@ function filterRoute(handler) {
         { event: 'filter_route_error', userId, err: err.message },
         'Filter route failed'
       );
-      return res.status(500).send({ success: false });
+      return res.status(500).send({ success: false, error: err.message });
     }
   };
 }

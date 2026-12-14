@@ -2,7 +2,11 @@
 /* eslint-disable jsx-a11y/label-has-associated-control */
 import React, { useEffect, useState } from 'react';
 import CircularProgress from '@material-ui/core/CircularProgress';
+import Slider from '@material-ui/core/Slider';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
+import PlaylistPicker from '../components/PlaylistPicker';
+import SliderInfo from '../components/SliderInfo';
+import SLIDER_INFO, { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
 
 import './discoverDaily.scss';
 
@@ -28,7 +32,79 @@ const linkBtn = {
   color: '#1db954',
   cursor: 'pointer',
   padding: '0 4px',
+  fontSize: 14,
 };
+
+const PRESET_LABELS = {
+  '': 'Same settings as Discover Daily',
+  chill: 'Chill (calm, acoustic)',
+  energy: 'Energy (loud, danceable)',
+  focus: 'Focus (calm, instrumental)',
+};
+
+function ExtraPlaylistEditor({ extra, playlists, usedBy, busy, onSave, onPick, onRemove }) {
+  const [name, setName] = useState(extra.name);
+  const [opts, setOpts] = useState(extra.playlistOptions);
+  const dirty =
+    name !== extra.name ||
+    JSON.stringify(opts) !== JSON.stringify(extra.playlistOptions);
+  const last = extra.lastRun;
+
+  return (
+    <div style={{ borderTop: '1px solid #333', paddingTop: 12, marginTop: 12 }}>
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        style={{ width: '100%', padding: 6, fontWeight: 600, marginBottom: 8 }}
+      />
+      <PlaylistPicker
+        playlists={playlists}
+        value={extra.playlistId}
+        onChange={onPick}
+        disabled={busy}
+        usedBy={usedBy}
+        newLabel={`Create a new "${extra.name}" playlist`}
+      />
+      <p style={{ ...small, marginTop: 8 }}>
+        {last
+          ? `Last update: ${new Date(last.at).toLocaleString()}, ${last.count} songs (${last.fresh} new).`
+          : 'Not filled yet; this happens on the next update.'}
+      </p>
+      <details>
+        <summary style={{ cursor: 'pointer', color: '#1db954' }}>Sound settings</summary>
+        <p style={small}>{RANGE_HINT}</p>
+        {SLIDER_ORDER.map((key) => (
+          <div key={key} style={{ marginBottom: 10 }}>
+            <strong>{SLIDER_INFO[key].title}</strong>
+            <SliderInfo name={key} part="what" />
+            <Slider
+              value={opts[key]}
+              min={0}
+              max={100}
+              valueLabelDisplay="auto"
+              onChange={(e, v) => setOpts({ ...opts, [key]: v })}
+              style={{ color: '#1db954' }}
+            />
+            <SliderInfo name={key} part="ends" value={opts[key]} />
+          </div>
+        ))}
+      </details>
+      <div style={{ marginTop: 8 }}>
+        <button
+          className="btn btn-primary spotify-button"
+          disabled={busy || !dirty}
+          onClick={() => onSave({ name, playlistOptions: opts })}
+          style={{ marginRight: 8 }}
+        >
+          Save
+        </button>
+        <button style={linkBtn} disabled={busy} onClick={onRemove}>
+          remove
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function DiscoverDailyFilters() {
   const [user, setUser] = useState(null);
@@ -36,6 +112,9 @@ export default function DiscoverDailyFilters() {
   const [filters, setFilters] = useState(null);
   const [playlists, setPlaylists] = useState([]);
   const [playlistId, setPlaylistId] = useState(null);
+  const [archivePlaylistId, setArchivePlaylistId] = useState(null);
+  const [newExtraName, setNewExtraName] = useState('');
+  const [newExtraPreset, setNewExtraPreset] = useState('chill');
   const [newGenre, setNewGenre] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,6 +155,7 @@ export default function DiscoverDailyFilters() {
       );
       setPlaylists(pl.playlists);
       setPlaylistId(pl.playlistId);
+      setArchivePlaylistId(pl.archivePlaylistId);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -134,15 +214,99 @@ export default function DiscoverDailyFilters() {
       );
     });
 
-  const choosePlaylist = (id) =>
+  const choosePlaylist = (id, profileId = 'main') =>
     run(async () => {
       const res = await DiscoverDailyHelper.setPlaylist(
         user.userId,
         user.refreshToken,
-        id || null
+        id || null,
+        profileId
       );
-      setPlaylistId(res.playlistId);
-    }, id ? 'Playlist chosen.' : 'A new "Discover Daily" playlist will be created on the next update.');
+      apply(res);
+      if (profileId === 'main') setPlaylistId(res.playlistId);
+    }, id ? 'Playlist chosen.' : 'A new playlist will be created on the next update.');
+
+  const setFeature = (patch) =>
+    run(async () => {
+      apply(
+        await DiscoverDailyHelper.updateFeatures(user.userId, user.refreshToken, {
+          ...state.features,
+          ...patch,
+        })
+      );
+    }, 'Saved.');
+
+  const resetTaste = () =>
+    run(async () => {
+      apply(await DiscoverDailyHelper.resetTaste(user.userId, user.refreshToken));
+    }, 'Learned preferences reset.');
+
+  const addExtra = () =>
+    run(async () => {
+      apply(
+        await DiscoverDailyHelper.addExtraPlaylist(
+          user.userId,
+          user.refreshToken,
+          newExtraName.trim() || (newExtraPreset ? `Daily ${PRESET_LABELS[newExtraPreset].split(' ')[0]}` : 'Discover Daily 2'),
+          newExtraPreset
+        )
+      );
+      setNewExtraName('');
+    }, 'Playlist added. Choose where it goes, or a new one is created on the next update.');
+
+  const saveExtra = (id, changes) =>
+    run(async () => {
+      apply(
+        await DiscoverDailyHelper.updateExtraPlaylist(
+          user.userId,
+          user.refreshToken,
+          id,
+          changes
+        )
+      );
+    }, 'Saved. Applies from the next update.');
+
+  const removeExtra = (extra) => {
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(`Remove "${extra.name}"? The Spotify playlist itself stays.`)) return;
+    run(async () => {
+      apply(
+        await DiscoverDailyHelper.removeExtraPlaylist(
+          user.userId,
+          user.refreshToken,
+          extra.id
+        )
+      );
+    }, 'Removed.');
+  };
+
+  const updateNow = () =>
+    run(async () => {
+      const res = await DiscoverDailyHelper.updateNow(user.userId, user.refreshToken);
+      apply(res);
+      const run_ = res.run || {};
+      const total = (run_.results || []).reduce((n, r) => n + r.count, 0);
+      if ((run_.problems || []).length) {
+        throw new Error(run_.problems.join(' / '));
+      }
+      setMessage(`Updated ${(run_.results || []).length} playlist(s), ${total} songs.`);
+    });
+
+  // which playlist is already written by what, so the picker can grey it out
+  const usedByExcept = (profileId) => {
+    const map = {};
+    if (playlistId && profileId !== 'main') map[playlistId] = 'Discover Daily';
+    if (state.archive && state.archive.playlistId) map[state.archive.playlistId] = 'Archive';
+    else if (archivePlaylistId) map[archivePlaylistId] = 'Archive';
+    (state.extraPlaylists || []).forEach((e) => {
+      if (e.playlistId && e.id !== profileId) map[e.playlistId] = e.name;
+    });
+    return map;
+  };
+
+  const features = state.features || {};
+  const taste = state.taste || {};
+  const extras = state.extraPlaylists || [];
 
   const blockedIds = new Set(filters.blockedArtists.map((a) => a.id));
 
@@ -170,22 +334,154 @@ export default function DiscoverDailyFilters() {
           <h4>Target playlist</h4>
           <p style={small}>
             Pick one of your own playlists, or let the app create &quot;Discover
-            Daily&quot;. Warning: the chosen playlist is completely replaced on
-            every update.
+            Daily&quot;. The chosen playlist is completely replaced on every
+            update.
           </p>
-          <select
-            value={playlistId || ''}
+          <PlaylistPicker
+            playlists={playlists}
+            value={playlistId}
+            onChange={(id) => choosePlaylist(id, 'main')}
             disabled={busy}
-            onChange={(e) => choosePlaylist(e.target.value)}
-            style={{ width: '100%', padding: 6 }}
-          >
-            <option value="">Create a new &quot;Discover Daily&quot; playlist</option>
-            {playlists.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            usedBy={usedByExcept('main')}
+          />
+          <div style={{ marginTop: 12 }}>
+            <button
+              className="btn btn-primary spotify-button"
+              disabled={busy}
+              onClick={updateNow}
+            >
+              Update all my playlists now
+            </button>
+            <span style={{ ...small, marginLeft: 8 }}>
+              Takes up to a minute. Otherwise it runs every morning.
+            </span>
+          </div>
+        </div>
+
+        <div style={box}>
+          <h4>Smart features</h4>
+          <label style={{ display: 'block' }}>
+            <input
+              type="checkbox"
+              checked={features.noRepeat !== false}
+              disabled={busy}
+              onChange={(e) => setFeature({ noRepeat: e.target.checked })}
+            />{' '}
+            Never repeat a song. New songs always come first; older suggestions
+            only fill up when there aren&apos;t enough new ones.
+          </label>
+          <p style={{ ...small, marginLeft: 22 }}>
+            {state.historyCount} songs suggested so far.
+          </p>
+
+          <label style={{ display: 'block', marginTop: 8 }}>
+            <input
+              type="checkbox"
+              checked={features.learning !== false}
+              disabled={busy}
+              onChange={(e) => setFeature({ learning: e.target.checked })}
+            />{' '}
+            Learn from what I play and like
+          </label>
+          <p style={{ ...small, marginLeft: 22 }}>
+            Before each update the app checks which songs from the last playlist
+            you played or liked. Liked songs steer the next playlist, and artists
+            you keep passing over show up less and eventually not at all.
+            Spotify doesn&apos;t report real skips, so &quot;passed over&quot;
+            means: not played on a day you did listen to the playlist.
+            {taste.lastLearnedAt
+              ? ` So far: ${taste.likedArtists} artists you like, ${taste.avoidedArtists} avoided. Last checked ${new Date(taste.lastLearnedAt).toLocaleString()}.`
+              : ' Nothing learned yet.'}{' '}
+            <button style={linkBtn} disabled={busy} onClick={resetTaste}>
+              reset
+            </button>
+          </p>
+
+          <label style={{ display: 'block', marginTop: 8 }}>
+            Archive:{' '}
+            <select
+              value={features.archive || 'daily'}
+              disabled={busy}
+              onChange={(e) => setFeature({ archive: e.target.value })}
+            >
+              <option value="daily">add every day&apos;s songs</option>
+              <option value="weekly">add the week&apos;s songs every Sunday</option>
+              <option value="off">off</option>
+            </select>
+          </label>
+          <p style={{ ...small, marginLeft: 0 }}>
+            Collects the songs of your Discover Daily playlist in a separate
+            &quot;Discover Daily Archiv&quot; playlist, so nothing is lost when
+            the daily playlist is replaced.
+            {state.archive && state.archive.playlistId ? (
+              <>
+                {' '}
+                <a
+                  href={`https://open.spotify.com/playlist/${state.archive.playlistId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#1db954' }}
+                >
+                  Open archive
+                </a>
+                {state.archive.lastArchivedAt
+                  ? ` · last run ${new Date(state.archive.lastArchivedAt).toLocaleString()}, ${state.archive.lastCount} songs added`
+                  : ''}
+              </>
+            ) : (
+              ' It is created on the next update.'
+            )}
+          </p>
+        </div>
+
+        <div style={box}>
+          <h4>More playlists</h4>
+          <p style={small}>
+            Extra daily playlists with their own sound, e.g. &quot;Daily
+            Chill&quot; and &quot;Daily Energy&quot;. They share your filters
+            and never contain the same songs as your other playlists on the
+            same day. Up to {state.maxExtraPlaylists || 5}.
+          </p>
+          {extras.map((e) => (
+            <ExtraPlaylistEditor
+              key={`${e.id}-${JSON.stringify(e.playlistOptions)}-${e.name}`}
+              extra={e}
+              playlists={playlists}
+              usedBy={usedByExcept(e.id)}
+              busy={busy}
+              onSave={(changes) => saveExtra(e.id, changes)}
+              onPick={(id) => choosePlaylist(id, e.id)}
+              onRemove={() => removeExtra(e)}
+            />
+          ))}
+          {extras.length < (state.maxExtraPlaylists || 5) ? (
+            <div style={{ borderTop: extras.length ? '1px solid #333' : 'none', paddingTop: 12, marginTop: 12 }}>
+              <input
+                value={newExtraName}
+                placeholder="Name, e.g. Daily Chill"
+                onChange={(e) => setNewExtraName(e.target.value)}
+                style={{ padding: 6, marginRight: 8, width: 220 }}
+              />
+              <select
+                value={newExtraPreset}
+                onChange={(e) => setNewExtraPreset(e.target.value)}
+                style={{ padding: 6, marginRight: 8 }}
+              >
+                {Object.entries(PRESET_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="btn btn-primary spotify-button"
+                disabled={busy}
+                onClick={addExtra}
+              >
+                Add playlist
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div style={box}>

@@ -18,6 +18,8 @@ const styles = {
     color: '#fff',
     cursor: 'pointer',
     textAlign: 'left',
+    fontSize: 15,
+    lineHeight: 1.3,
   },
   menu: {
     position: 'absolute',
@@ -43,6 +45,8 @@ const styles = {
     color: '#fff',
     textAlign: 'left',
     cursor: 'pointer',
+    fontSize: 15,
+    lineHeight: 1.3,
   },
   cover: {
     width: 56,
@@ -57,7 +61,7 @@ const styles = {
     fontSize: 24,
     color: '#b3b3b3',
   },
-  name: { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  name: { fontWeight: 600, fontSize: 15, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   meta: { color: '#b3b3b3', fontSize: 12 },
   desc: {
     color: '#8a8a8a',
@@ -177,7 +181,7 @@ export default function PlaylistPicker({
         onClick={() => setOpen(!open)}
       >
         <Row p={selected} newLabel={newLabel} />
-        <span style={{ marginLeft: 'auto', color: '#b3b3b3' }}>{open ? '▲' : '▼'}</span>
+        <span style={{ marginLeft: 'auto', color: '#b3b3b3', fontSize: 12 }}>{open ? '▲' : '▼'}</span>
       </button>
       {open ? (
         <div style={styles.menu} role="listbox">
