@@ -26,6 +26,7 @@ Du brauchst: Unraid, Spotify Premium (Spotify verlangt das für eigene Apps), ei
 2. **Docker** → **Add Container** → bei **Template** `discoverify` auswählen.
 3. Ausfüllen:
    - **Spotify Client ID** und **Spotify Client Secret** aus Schritt 2.
+   - **Public URL**: deine HTTPS-Adresse, z. B. `https://discoverify.example.com` (ohne `/` am Ende). Wer die App über die LAN-IP öffnet, wird automatisch dorthin weitergeleitet, denn Spotify akzeptiert `http://192.168…` nicht als Redirect-URI.
    - **Allowed Spotify users** (optional, empfohlen): dein Spotify-Benutzername (steht unter spotify.com → Konto → „Benutzername“). Dann kann sich sonst niemand anmelden.
    - **Last.fm API key** (optional): kostenlos unter https://www.last.fm/api/account/create. Wird genutzt, wenn die Hauptquelle zu wenig Songs liefert.
 4. **Apply**. Die Datenbank landet in `/mnt/user/appdata/discoverify`.
@@ -45,5 +46,9 @@ Neue Version auf `master` → GitHub baut automatisch ein neues Image. In Unraid
 ## Wenn etwas nicht geht
 
 - Logs: Docker → discoverify-Icon → **Logs**.
-- „INVALID_CLIENT: Invalid redirect URI“: Die Redirect URI bei Spotify muss exakt `https://deine-domain/redirect` sein.
+- „redirect_uri: Not matching configuration“ / „INVALID_CLIENT: Invalid redirect URI“: Die Redirect URI bei Spotify muss exakt `https://deine-domain/redirect` sein, und **Public URL** im Container muss `https://deine-domain` sein. Nicht über die LAN-IP anmelden.
+- Cloudflare „502 Bad Gateway“: Cloudflare erreicht den Container nicht.
+  - **Cloudflare Tunnel:** Im Zero-Trust-Dashboard → Networks → Tunnels → Public Hostname muss der Service `http://<Unraid-IP>:8081` sein. Also `http`, nicht `https`, und nicht `localhost`, denn `localhost` ist im cloudflared-Container der Container selbst.
+  - **Nginx Proxy Manager hinter Cloudflare:** Im Proxy Host muss Scheme `http`, Forward Hostname `<Unraid-IP>`, Port `8081` stehen. Cloudflare SSL/TLS-Modus auf „Full“.
+  - Test im Unraid-Terminal: `curl -I http://<Unraid-IP>:8081/` muss `200` liefern.
 - Leere Playlist: In den Logs nach `candidates_loaded` suchen. Steht dort `total: 0`, einen Last.fm-Key eintragen.

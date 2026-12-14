@@ -78,3 +78,4 @@ test('subscribe checks token owner and allowlist', async () => {
   assert.strictEqual(r.status, 403);
   assert.strictEqual(r.body.notAllowed, true);
 });
+
