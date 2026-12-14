@@ -139,6 +139,7 @@ export default function PlaylistPicker({
   newLabel = 'Create a new "Discover Daily" playlist',
   allowNew = true,
   emptyLabel = 'Choose a playlist',
+  appends = false,
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -248,8 +249,10 @@ export default function PlaylistPicker({
         </div>
       ) : null}
       {allowNew && value && selected && selected.trackCount > 0 ? (
-        <div style={{ color: '#e0a800', fontSize: 12, marginTop: 6 }}>
-          Heads up: the {selected.trackCount} songs in “{selected.name}” are replaced on every update.
+        <div style={{ color: appends ? '#b3b3b3' : '#e0a800', fontSize: 12, marginTop: 6 }}>
+          {appends
+            ? `New songs are added to “${selected.name}”; its ${selected.trackCount} songs stay.`
+            : `Heads up: the ${selected.trackCount} songs in “${selected.name}” are replaced on every update.`}
         </div>
       ) : null}
     </div>

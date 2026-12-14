@@ -423,10 +423,15 @@ router.post(
     const { playlistId, accessToken, profileId } = body;
     const user = await UserController.getUser(userId);
     const profile = profileId && profileId !== 'main' ? String(profileId) : 'main';
+    if (profile === 'archive') {
+      user.archive = { ...(user.archive || {}) };
+    }
     const target =
       profile === 'main'
         ? user
-        : (user.extraPlaylists || []).find((e) => e.id === profile);
+        : profile === 'archive'
+          ? user.archive
+          : (user.extraPlaylists || []).find((e) => e.id === profile);
     if (!target) throw new Error('Unknown playlist profile');
 
     if (playlistId) {

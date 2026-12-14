@@ -320,8 +320,8 @@ export default function DiscoverDailyFilters() {
   const usedByExcept = (profileId) => {
     const map = {};
     if (playlistId && profileId !== 'main') map[playlistId] = 'Discover Daily';
-    if (state.archive && state.archive.playlistId) map[state.archive.playlistId] = 'Archive';
-    else if (archivePlaylistId) map[archivePlaylistId] = 'Archive';
+    const arch = (state.archive && state.archive.playlistId) || archivePlaylistId;
+    if (arch && profileId !== 'archive') map[arch] = 'Archive';
     (state.extraPlaylists || []).forEach((e) => {
       if (e.playlistId && e.id !== profileId) map[e.playlistId] = e.name;
     });
@@ -455,10 +455,21 @@ export default function DiscoverDailyFilters() {
               <option value="off">off</option>
             </select>
           </label>
+          <div style={{ margin: '6px 0' }}>
+            <PlaylistPicker
+              playlists={playlists}
+              value={(state.archive && state.archive.playlistId) || null}
+              onChange={(id) => choosePlaylist(id, 'archive')}
+              disabled={busy || features.archive === 'off'}
+              usedBy={usedByExcept('archive')}
+              newLabel={'Create a new "Discover Daily Archiv" playlist'}
+              appends
+            />
+          </div>
           <p style={{ ...small, marginLeft: 0 }}>
             Collects the songs of your Discover Daily playlist in a separate
-            &quot;Discover Daily Archiv&quot; playlist, so nothing is lost when
-            the daily playlist is replaced.
+            playlist, so nothing is lost when the daily playlist is replaced.
+            Songs are only added, never removed.
             {state.archive && state.archive.playlistId ? (
               <>
                 {' '}
