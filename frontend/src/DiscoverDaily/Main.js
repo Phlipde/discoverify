@@ -246,6 +246,15 @@ class DiscoverDaily extends Component {
             Playlist Options
           </button>
           <button
+            className="btn btn-primary spotify-button"
+            onClick={() => {
+              window.location = `${window.location.origin}/filters`;
+            }}
+            style={{ marginBottom: '2%', marginRight: '2%' }}
+          >
+            Filters &amp; Playlist
+          </button>
+          <button
             className="btn btn-primary spotify-button spotify-red"
             onClick={this.unsubscribeUser}
             disabled={this.state.submitting}

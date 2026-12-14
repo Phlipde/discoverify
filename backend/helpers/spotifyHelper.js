@@ -4,6 +4,7 @@ const fetch = require('node-fetch');
 const fs = require('fs');
 
 const UserController = require('../controllers/userController');
+const { filterTracks, trackSummary } = require('./playlistFilter');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 
@@ -219,19 +220,33 @@ class SpotifyHelper {
     return { artists, tracks };
   }
 
+  // Spotify removed GET /me/tracks/contains in Feb 2026; /me/library/contains
+  // takes full URIs, max 40 per request.
   static async getLiked(trackIds, accessToken) {
-    const result = await fetch(
-      `https://api.spotify.com/v1/me/tracks/contains?ids=${trackIds.join(',')}`,
-      {
-        Accepts: 'application/json',
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
+    const result = [];
+    for (let i = 0; i < trackIds.length; i += 40) {
+      const uris = trackIds
+        .slice(i, i + 40)
+        .map((id) => encodeURIComponent(`spotify:track:${id}`))
+        .join(',');
+      const response = await fetch(
+        `https://api.spotify.com/v1/me/library/contains?uris=${uris}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        }
+      );
+      const json = await response.json();
+      if (!Array.isArray(json)) {
+        throw new Error(
+          `Unexpected /me/library/contains response: ${JSON.stringify(json)}`
+        );
       }
-    );
-
-    return result.json();
+      result.push(...json);
+    }
+    return result;
   }
 
   static getRecommendationUrls(user, seeds) {
@@ -335,7 +350,20 @@ class SpotifyHelper {
       responseJSON = await recommendations.json();
     }
 
-    const tracks = responseJSON.tracks || [];
+    const blockedTracks = [];
+    const summaries = new Map();
+    const applyFilters = async (candidates) => {
+      const { kept, blocked } = await filterTracks(
+        user,
+        candidates,
+        accessToken
+      );
+      blockedTracks.push(...blocked);
+      kept.forEach((t) => summaries.set(t.uri, trackSummary(t)));
+      return kept;
+    };
+
+    const tracks = await applyFilters(responseJSON.tracks || []);
 
     const trackIds = [];
     const uris = [];
@@ -374,11 +402,7 @@ class SpotifyHelper {
       });
 
       const targetResponseJSON = await targetRecommendations.json();
-      const targetTracks = targetResponseJSON.tracks || [];
-
-      if (targetTracks.length === 0) {
-        return [];
-      }
+      const targetTracks = await applyFilters(targetResponseJSON.tracks || []);
 
       const targetTrackIds = [];
       const targetUris = [];
@@ -387,7 +411,10 @@ class SpotifyHelper {
         targetUris.push(targetTracks[i].uri);
       }
 
-      const targetLiked = await this.getLiked(targetTrackIds, accessToken);
+      const targetLiked =
+        targetTrackIds.length === 0
+          ? []
+          : await this.getLiked(targetTrackIds, accessToken);
 
       for (let i = 0; i < targetLiked.length; i += 1) {
         if (!targetLiked[i]) {
@@ -418,11 +445,18 @@ class SpotifyHelper {
       playlistUris.add(track);
     }
 
-    return Array.from(playlistUris);
+    const result = Array.from(playlistUris);
+    user.recentTracks = result.map((uri) => summaries.get(uri)).filter(Boolean);
+    user.recentlyBlocked = blockedTracks.map((b) => ({
+      ...b.track,
+      reason: b.reason,
+    }));
+
+    return result;
   }
 
   static async updatePlaylistTracks(playlistId, tracks, accessToken) {
-    await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks`, {
+    await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -476,9 +510,22 @@ class SpotifyHelper {
     }
   }
 
+  // Spotify renamed playlist.tracks to playlist.items (and track to item) in
+  // Feb 2026; accept both shapes.
+  static getPlaylistTrackIds(playlist) {
+    const page = (playlist && (playlist.items || playlist.tracks)) || {};
+    return new Set(
+      (page.items || [])
+        .map((x) => x.item || x.track)
+        .filter(Boolean)
+        .map((t) => t.id)
+    );
+  }
+
   static async createPlaylist(user, userId, accessToken) {
     const response = await fetch(
-      `https://api.spotify.com/v1/users/${userId}/playlists`,
+      // POST /users/{id}/playlists was removed in Feb 2026
+      'https://api.spotify.com/v1/me/playlists',
       {
         method: 'POST',
         headers: {
@@ -525,6 +572,25 @@ class SpotifyHelper {
     );
 
     return response.json();
+  }
+
+  // Playlists the user owns (only those can be written to).
+  static async getOwnPlaylists(userId, accessToken) {
+    const result = [];
+    let page = await this.getUserPlaylists(accessToken);
+    while (page && page.items) {
+      page.items
+        .filter((p) => p && p.owner && p.owner.id === userId)
+        .forEach((p) =>
+          result.push({
+            id: p.id,
+            name: p.name,
+            image: p.images && p.images.length ? p.images[0].url : null,
+          })
+        );
+      page = page.next ? await this.getGenericFetch(page.next, accessToken) : null;
+    }
+    return result;
   }
 
   static async getGenericFetch(uri, accessToken) {
@@ -618,9 +684,7 @@ class SpotifyHelper {
       }
 
       const playlistId = (await playlist).id;
-      const tracksAlreadyInPlaylist = new Set(
-        (await playlist).tracks.items.map((x) => x.track.id)
-      );
+      const tracksAlreadyInPlaylist = this.getPlaylistTrackIds(await playlist);
 
       const tracks = await this.getTracks(
         user,
@@ -786,8 +850,8 @@ class SpotifyHelper {
         }
 
         const playlistId = (await playlist).id;
-        const tracksAlreadyInPlaylist = new Set(
-          (await playlist).tracks.items.map((x) => x.track.id)
+        const tracksAlreadyInPlaylist = this.getPlaylistTrackIds(
+          await playlist
         );
 
         const tracks = await this.getTracks(

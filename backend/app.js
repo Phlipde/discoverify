@@ -1,15 +1,17 @@
 const express = require('express');
 const http = require('http');
 const bodyParser = require('body-parser');
-const mongoose = require('mongoose');
 const path = require('path');
 
+require('dotenv').config();
+
 const logger = require('./helpers/logger');
+const { DB_PATH } = require('./helpers/db');
 const discoverDailyRouter = require('./routes/discoverDailyRoutes');
 
 const app = express();
 const server = http.createServer(app);
-const port = 8081;
+const port = Number(process.env.PORT) || 8081;
 
 function onListening() {
   const addr = server.address();
@@ -39,18 +41,4 @@ app.get('*', (req, res) => {
   res.sendFile(frontend);
 });
 
-mongoose.connect('mongodb://localhost:27017/playlist-generator', {
-  useNewUrlParser: true,
-  useCreateIndex: true,
-  useUnifiedTopology: true,
-});
-
-const { connection } = mongoose;
-
-connection.on('connected', () => {
-  logger.info({ event: 'db_connected' }, 'MongoDB database connected');
-});
-
-connection.on('error', (err) => {
-  logger.error({ event: 'db_error', err }, 'MongoDB connection error');
-});
+logger.info({ event: 'db_ready', path: DB_PATH }, 'Using SQLite database');

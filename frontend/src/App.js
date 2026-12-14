@@ -6,6 +6,7 @@ import DiscoverDailyRedirect from './DiscoverDaily/Redirect';
 import DiscoverDailyLogin from './DiscoverDaily/Login';
 import DiscoverDailyPlaylistOptions from './DiscoverDaily/PlaylistOptions';
 import DiscoverDailySetup from './DiscoverDaily/Setup';
+import DiscoverDailyFilters from './DiscoverDaily/Filters';
 import './index.css';
 
 function App() {
@@ -22,6 +23,7 @@ function App() {
     <BrowserRouter>
       <Route exact path="/setup" component={DiscoverDailySetup} />
       <Route exact path="/options" component={DiscoverDailyPlaylistOptions} />
+      <Route exact path="/filters" component={DiscoverDailyFilters} />
       <Route exact path="/redirect" component={DiscoverDailyRedirect} />
       <Route exact path="/login" component={DiscoverDailyLogin} />
       <Route exact path="/" component={DiscoverDaily} />

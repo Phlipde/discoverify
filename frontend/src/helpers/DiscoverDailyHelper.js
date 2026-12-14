@@ -74,6 +74,60 @@ class DiscoverDailyHelper {
     return (await response.json()).user;
   }
 
+  // POST to an authenticated filter/playlist route with a fresh access token.
+  static async authedPost(path, userId, refreshToken, body = {}) {
+    const accessToken = await DiscoverDailyHelper.getAccessToken(refreshToken);
+    const response = await fetch(`/api/discover-daily/${path}`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ userId, accessToken, ...body }),
+    });
+    const json = await response.json();
+    if (!json.success) throw new Error(`${path} failed (${response.status})`);
+    return json;
+  }
+
+  static getFilters(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('filters', userId, refreshToken);
+  }
+
+  static updateFilters(userId, refreshToken, filters) {
+    return DiscoverDailyHelper.authedPost('updateFilters', userId, refreshToken, {
+      filters,
+    });
+  }
+
+  static blockArtist(userId, refreshToken, artist) {
+    return DiscoverDailyHelper.authedPost('blockArtist', userId, refreshToken, {
+      artist,
+    });
+  }
+
+  static unblockArtist(userId, refreshToken, artistId) {
+    return DiscoverDailyHelper.authedPost('unblockArtist', userId, refreshToken, {
+      artistId,
+    });
+  }
+
+  static dismissFlag(userId, refreshToken, artistId) {
+    return DiscoverDailyHelper.authedPost('dismissFlag', userId, refreshToken, {
+      artistId,
+    });
+  }
+
+  static getOwnPlaylists(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('playlists', userId, refreshToken);
+  }
+
+  static setPlaylist(userId, refreshToken, playlistId) {
+    return DiscoverDailyHelper.authedPost('setPlaylist', userId, refreshToken, {
+      playlistId,
+    });
+  }
+
   static async getUser(userId) {
     const response = await fetch(`/api/discover-daily/getUser/${userId}`, {
       headers: {

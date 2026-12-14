@@ -1,0 +1,177 @@
+/* eslint-disable no-restricted-syntax, no-await-in-loop */
+// Applies the user's blocklist and AI filter to candidate tracks before they
+// are written to the playlist.
+const fetch = require('node-fetch');
+
+const ArtistCache = require('../models/artistCacheSchema');
+const { checkTrack } = require('./trackFilter');
+const {
+  checkDeezer,
+  countRecentReleases,
+  isHeuristicSuspicious,
+} = require('./aiDetector');
+const logger = require('./logger');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const CACHE_DAYS = 30;
+
+function isStale(date, days = CACHE_DAYS) {
+  return !date || Date.now() - new Date(date).getTime() > days * DAY_MS;
+}
+
+async function spotifyGet(url, accessToken, attempt = 0) {
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (res.status === 429 && attempt < 3) {
+    const wait = (Number(res.headers.get('retry-after')) || 2) * 1000;
+    await new Promise((r) => setTimeout(r, wait));
+    return spotifyGet(url, accessToken, attempt + 1);
+  }
+  if (!res.ok) return null;
+  return res.json();
+}
+
+async function loadCache(artistIds) {
+  const docs = await ArtistCache.find({ artistId: { $in: artistIds } });
+  return new Map(docs.map((d) => [d.artistId, d]));
+}
+
+async function getOrCreate(cache, artist) {
+  let doc = cache.get(artist.id);
+  if (!doc) {
+    doc = new ArtistCache({ artistId: artist.id, name: artist.name });
+    cache.set(artist.id, doc);
+  }
+  return doc;
+}
+
+function trackSummary(track) {
+  return {
+    id: track.id,
+    name: track.name,
+    album: track.album ? track.album.name : undefined,
+    artists: (track.artists || []).map((a) => ({ id: a.id, name: a.name })),
+  };
+}
+
+/**
+ * @returns {Promise<{ kept: object[], blocked: {track: object, reason: string}[] }>}
+ */
+async function filterTracks(user, tracks, accessToken) {
+  const filters = (user.filters && user.filters.toObject
+    ? user.filters.toObject()
+    : user.filters) || {};
+  const ai = filters.ai || {};
+  if (!tracks.length) return { kept: [], blocked: [] };
+
+  const artists = new Map();
+  for (const t of tracks) {
+    for (const a of t.artists || []) artists.set(a.id, a);
+  }
+
+  const needGenres =
+    (filters.blockedGenres && filters.blockedGenres.length > 0) ||
+    ai.heuristics;
+  const cache = await loadCache([...artists.keys()]);
+  const dirty = new Set();
+
+  if (needGenres) {
+    for (const artist of artists.values()) {
+      const doc = await getOrCreate(cache, artist);
+      if (isStale(doc.genresFetchedAt)) {
+        const full = await spotifyGet(
+          `https://api.spotify.com/v1/artists/${artist.id}`,
+          accessToken
+        );
+        if (full) {
+          doc.genres = full.genres || [];
+          doc.genresFetchedAt = new Date();
+          dirty.add(doc);
+        }
+      }
+    }
+  }
+
+  const aiArtistIds = new Set();
+
+  if (ai.useDeezer) {
+    for (const t of tracks) {
+      const primary = (t.artists || [])[0];
+      if (!primary) continue;
+      const doc = await getOrCreate(cache, primary);
+      if (isStale(doc.deezerCheckedAt)) {
+        const isrc = t.external_ids && t.external_ids.isrc;
+        const result = await checkDeezer(isrc);
+        if (result !== null) {
+          doc.deezerAi = result || doc.deezerAi === true;
+          doc.deezerCheckedAt = new Date();
+          dirty.add(doc);
+        }
+      }
+      if (doc.deezerAi) aiArtistIds.add(primary.id);
+    }
+  }
+
+  if (ai.heuristics) {
+    const threshold = ai.heuristicReleaseThreshold || 12;
+    const flagged = new Set((user.flaggedArtists || []).map((a) => a.id));
+    for (const artist of artists.values()) {
+      const doc = await getOrCreate(cache, artist);
+      if ((doc.genres || []).length > 0) continue;
+      if (isStale(doc.heuristicCheckedAt)) {
+        const albums = await spotifyGet(
+          `https://api.spotify.com/v1/artists/${artist.id}/albums?include_groups=album,single&limit=50`,
+          accessToken
+        );
+        if (albums) {
+          doc.releasesLastYear = countRecentReleases(albums.items);
+          doc.heuristicCheckedAt = new Date();
+          dirty.add(doc);
+        }
+      }
+      if (isHeuristicSuspicious(doc.genres, doc.releasesLastYear || 0, threshold)) {
+        if (ai.heuristicAction === 'block') aiArtistIds.add(artist.id);
+        if (!flagged.has(artist.id)) {
+          flagged.add(artist.id);
+          if (!user.flaggedArtists) user.flaggedArtists = [];
+          user.flaggedArtists.push({
+            id: artist.id,
+            name: artist.name,
+            reason: `no genres, ${doc.releasesLastYear} releases in 12 months`,
+            flaggedAt: new Date(),
+          });
+        }
+      }
+    }
+  }
+
+  await Promise.all([...dirty].map((d) => d.save().catch(() => null)));
+
+  const artistGenres = new Map(
+    [...cache.values()].map((d) => [d.artistId, d.genres || []])
+  );
+
+  const kept = [];
+  const blocked = [];
+  for (const t of tracks) {
+    const verdict = checkTrack(t, filters, { artistGenres, aiArtistIds });
+    if (verdict.blocked) blocked.push({ track: trackSummary(t), reason: verdict.reason });
+    else kept.push(t);
+  }
+
+  if (blocked.length) {
+    logger.info(
+      {
+        event: 'tracks_filtered',
+        blockedCount: blocked.length,
+        blocked: blocked.map((b) => `${b.track.name} — ${b.reason}`),
+      },
+      `Filtered out ${blocked.length} tracks`
+    );
+  }
+
+  return { kept, blocked };
+}
+
+module.exports = { filterTracks, trackSummary };

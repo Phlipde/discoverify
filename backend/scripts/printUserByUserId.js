@@ -1,12 +1,7 @@
 require('dotenv').config();
 
-const mongoose = require('mongoose');
-
 const UserController = require('../controllers/userController');
 const { decryptUserId } = require('../helpers/userIdCrypto');
-
-const MONGO_URI =
-  process.env.MONGODB_URI || 'mongodb://localhost:27017/playlist-generator';
 
 function userForLog(userDoc) {
   const o = userDoc.toObject();
@@ -26,12 +21,6 @@ async function main() {
     return;
   }
 
-  await mongoose.connect(MONGO_URI, {
-    useNewUrlParser: true,
-    useCreateIndex: true,
-    useUnifiedTopology: true,
-  });
-
   const user = await UserController.getUser(userId);
 
   if (!user) {
@@ -49,5 +38,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await mongoose.connection.close();
+    require('../helpers/db').close();
   });
