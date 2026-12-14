@@ -5,12 +5,20 @@ require('dotenv').config();
 const UserController = require('./controllers/userController');
 const SpotifyHelper = require('./helpers/spotifyHelper');
 const logger = require('./helpers/logger');
+const { notify } = require('./helpers/notifier');
 
 const job = new CronJob(
   process.env.CRON_SCHEDULE || '00 00 06 * * *',
   async function () {
     const start = Date.now();
-    const users = await UserController.getAllUsers();
+    let users = [];
+    try {
+      users = await UserController.getAllUsers();
+    } catch (e) {
+      logger.error({ event: 'cron_run_failed', err: e.message }, 'Cron run failed');
+      await notify('Discoverify: Täglicher Lauf fehlgeschlagen', e.message);
+      return;
+    }
 
     logger.info(
       {
@@ -20,7 +28,12 @@ const job = new CronJob(
       `Cron run started — ${users.length} users`
     );
 
-    await SpotifyHelper.updatePlaylists(users);
+    try {
+      await SpotifyHelper.updatePlaylists(users);
+    } catch (e) {
+      logger.error({ event: 'cron_run_failed', err: e.message }, 'Cron run failed');
+      await notify('Discoverify: Täglicher Lauf fehlgeschlagen', e.message);
+    }
 
     logger.info(
       {

@@ -5,6 +5,7 @@ const UserController = require('../controllers/userController');
 const SpotifyHelper = require('../helpers/spotifyHelper');
 const { decryptUserId } = require('../helpers/userIdCrypto');
 const logger = require('../helpers/logger');
+const { notify, channels } = require('../helpers/notifier');
 
 const router = express.Router();
 const app = express();
@@ -12,7 +13,6 @@ const app = express();
 app.use(bodyparser.json());
 app.use(bodyparser.urlencoded({ extended: true }));
 
-const { ADMIN_USERID } = process.env;
 const CLIENT_SECRET = process.env.SPOTIFY_API_CLIENT_SECRET;
 async function validate(userId, accessToken) {
   if (!userId || !accessToken) return false;
@@ -34,8 +34,16 @@ function isAllowedUser(userId) {
   return allowed.length === 0 || allowed.includes(userId);
 }
 
+// The Spotify user id in ADMIN_USERID gets the admin menu (manual updates,
+// user management). Everyone else can sign up unless ALLOWED_SPOTIFY_USERS
+// restricts it.
+function isAdminId(userId) {
+  const admin = (process.env.ADMIN_USERID || '').trim();
+  return !!admin && userId === admin;
+}
+
 async function isAdmin(userId, refreshToken) {
-  if (userId !== ADMIN_USERID) return false;
+  if (!isAdminId(userId)) return false;
 
   const accessToken = await SpotifyHelper.getNewAccessToken(refreshToken);
   return validate(userId, accessToken);
@@ -210,13 +218,16 @@ router.get('/now', async function (req, res) {
 });
 
 router.post('/subscribe', async function (req, res) {
-  const { userId, refreshToken, options } = req.body;
+  const { userId, refreshToken, options, playlistId } = req.body;
 
   // The refresh token must belong to the user being signed up.
   let tokenOwner = null;
+  let me = null;
+  let accessToken = null;
   try {
-    const accessToken = await SpotifyHelper.getNewAccessToken(refreshToken);
-    tokenOwner = (await SpotifyHelper.getMe(accessToken)).id;
+    accessToken = await SpotifyHelper.getNewAccessToken(refreshToken);
+    me = await SpotifyHelper.getMe(accessToken);
+    tokenOwner = me.id;
   } catch (e) {
     tokenOwner = null;
   }
@@ -236,10 +247,24 @@ router.post('/subscribe', async function (req, res) {
     `Subscribe request for user: ${userId}`
   );
 
+  let chosenPlaylist = null;
+  if (playlistId) {
+    const playlist = await SpotifyHelper.getPlaylist(
+      userId,
+      String(playlistId),
+      accessToken
+    );
+    if (!playlist) {
+      return res.status(400).send({ success: false, badPlaylist: true });
+    }
+    chosenPlaylist = playlist.id;
+  }
+
   const returnUser = await UserController.subscribeUser(
     userId,
     refreshToken,
-    options
+    options,
+    { playlistId: chosenPlaylist, displayName: me && me.display_name }
   );
 
   return res.send({ user: returnUser, now: new Date() });
@@ -324,16 +349,17 @@ function filterRoute(handler) {
         { event: 'filter_route_error', userId, err: err.message },
         'Filter route failed'
       );
-      return res.status(500).send({ success: false });
+      return res.status(500).send({ success: false, error: err.message });
     }
   };
 }
 
 router.post(
   '/filters',
-  filterRoute(async (userId) =>
-    UserController.filterState(await UserController.getUser(userId))
-  )
+  filterRoute(async (userId) => ({
+    ...UserController.filterState(await UserController.getUser(userId)),
+    isAdmin: isAdminId(userId),
+  }))
 );
 
 router.post(
@@ -369,22 +395,39 @@ router.post(
 
 // ---- Choose which playlist Discover Daily writes to ----
 
-router.post(
-  '/playlists',
-  filterRoute(async (userId, body) => {
+// Works before sign-up too, so onboarding can offer the list.
+router.post('/playlists', async function (req, res) {
+  const { userId, accessToken } = req.body;
+  try {
+    if (!(await validate(userId, accessToken))) {
+      return res.status(403).send({ success: false });
+    }
     const user = await UserController.getUser(userId);
-    const playlists = await SpotifyHelper.getOwnPlaylists(
-      userId,
-      body.accessToken
-    );
-    return { playlistId: user.playlistId || null, playlists };
-  })
-);
+    const playlists = await SpotifyHelper.getOwnPlaylists(userId, accessToken);
+    return res.send({
+      success: true,
+      playlistId: (user && user.playlistId) || null,
+      archivePlaylistId: (user && user.archive && user.archive.playlistId) || null,
+      playlists,
+    });
+  } catch (err) {
+    logger.error({ event: 'playlists_failed', userId, err: err.message }, 'Listing playlists failed');
+    return res.status(500).send({ success: false });
+  }
+});
 
 router.post(
   '/setPlaylist',
   filterRoute(async (userId, body) => {
-    const { playlistId, accessToken } = body;
+    const { playlistId, accessToken, profileId } = body;
+    const user = await UserController.getUser(userId);
+    const profile = profileId && profileId !== 'main' ? String(profileId) : 'main';
+    const target =
+      profile === 'main'
+        ? user
+        : (user.extraPlaylists || []).find((e) => e.id === profile);
+    if (!target) throw new Error('Unknown playlist profile');
+
     if (playlistId) {
       const playlist = await SpotifyHelper.getPlaylist(
         userId,
@@ -392,12 +435,157 @@ router.post(
         accessToken
       );
       if (!playlist) throw new Error('Playlist not found or not yours');
+      const owner = UserController.playlistOwner(user, playlist.id);
+      if (owner && owner !== profile) {
+        // two profiles writing into one playlist would overwrite each other
+        throw new Error('Playlist is already used by another profile');
+      }
     }
-    const user = await UserController.getUser(userId);
-    // null = let the next run create a fresh "Discover Daily" playlist
-    user.playlistId = playlistId ? String(playlistId) : undefined;
+    // null = let the next run create a fresh playlist
+    target.playlistId = playlistId ? String(playlistId) : undefined;
     await user.save();
-    return { playlistId: user.playlistId || null };
+    return UserController.filterState(user);
+  })
+);
+
+// ---- Extras: features, more playlists, manual run ----
+
+router.post(
+  '/updateFeatures',
+  filterRoute((userId, body) => UserController.updateFeatures(userId, body.features))
+);
+
+router.post(
+  '/resetTaste',
+  filterRoute((userId) => UserController.resetTaste(userId))
+);
+
+router.post(
+  '/addExtraPlaylist',
+  filterRoute((userId, body) =>
+    UserController.addExtraPlaylist(userId, body.name, body.preset)
+  )
+);
+
+router.post(
+  '/updateExtraPlaylist',
+  filterRoute((userId, body) =>
+    UserController.updateExtraPlaylist(userId, String(body.id), {
+      name: body.name,
+      playlistOptions: body.playlistOptions,
+    })
+  )
+);
+
+router.post(
+  '/removeExtraPlaylist',
+  filterRoute((userId, body) =>
+    UserController.removeExtraPlaylist(userId, String(body.id))
+  )
+);
+
+const MIN_MANUAL_GAP_MS = 60 * 1000;
+const running = new Set();
+
+async function runUpdate(user) {
+  const key = user.userId;
+  if (running.has(key)) return { ok: false, problems: ['Läuft bereits'] };
+  running.add(key);
+  try {
+    return await SpotifyHelper.updatePlaylist(user, null);
+  } finally {
+    running.delete(key);
+  }
+}
+
+router.post(
+  '/updateNow',
+  filterRoute(async (userId) => {
+    const user = await UserController.getUser(userId);
+    const last = user.lastUpdated ? new Date(user.lastUpdated).getTime() : 0;
+    if (Date.now() - last < MIN_MANUAL_GAP_MS) {
+      throw new Error('Please wait a minute between manual updates');
+    }
+    const result = await runUpdate(user);
+    const fresh = await UserController.getUser(userId);
+    return { run: result, ...UserController.filterState(fresh) };
+  })
+);
+
+// ---- Admin menu (only for ADMIN_USERID) ----
+
+function adminRoute(handler) {
+  return async function (req, res) {
+    const { userId, accessToken } = req.body;
+    try {
+      if (!isAdminId(userId) || !(await validate(userId, accessToken))) {
+        return res.status(403).send({ success: false });
+      }
+      const out = await handler(req.body);
+      return res.send({ success: true, ...out });
+    } catch (err) {
+      logger.error({ event: 'admin_route_error', err: err.message }, 'Admin route failed');
+      return res.status(500).send({ success: false, error: err.message });
+    }
+  };
+}
+
+async function adminUsers() {
+  const users = await UserController.getAllUsers();
+  return {
+    users: users.map((u) => UserController.adminUserSummary(u)),
+    notifyChannels: channels(),
+  };
+}
+
+router.post('/admin/users', adminRoute(adminUsers));
+
+router.post(
+  '/admin/update',
+  adminRoute(async (body) => {
+    const user = await UserController.getUser(String(body.target));
+    if (!user) throw new Error('User not found');
+    const run = await runUpdate(user);
+    return { run, ...(await adminUsers()) };
+  })
+);
+
+router.post(
+  '/admin/updateAll',
+  adminRoute(async () => {
+    const users = await UserController.getAllUsers();
+    // runs in the background; can take a minute per user
+    (async () => {
+      for (const u of users) {
+        try {
+          await runUpdate(u);
+        } catch (e) {
+          logger.error({ event: 'admin_update_all_error', err: e.message }, 'Update failed');
+        }
+      }
+    })();
+    return { started: users.length };
+  })
+);
+
+router.post(
+  '/admin/deleteUser',
+  adminRoute(async (body) => {
+    const target = String(body.target || '');
+    if (target === body.userId) throw new Error('You cannot delete yourself here');
+    await UserController.deleteUser(target);
+    return adminUsers();
+  })
+);
+
+router.post(
+  '/admin/testNotify',
+  adminRoute(async () => {
+    const result = await notify(
+      'Discoverify: Test',
+      'Wenn du das liest, funktionieren die Benachrichtigungen.'
+    );
+    return result;
   })
 );
 

@@ -9,6 +9,11 @@ import Slider from '@material-ui/core/Slider';
 import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
+import SliderInfo from '../components/SliderInfo';
+import PlaylistPicker from '../components/PlaylistPicker';
+import { RANGE_HINT } from '../helpers/sliderInfo';
+
+const LAST_STEP = 6;
 
 export default function DiscoverDailySetup() {
   const [curInput, setCurInput] = useState(0);
@@ -22,6 +27,21 @@ export default function DiscoverDailySetup() {
   const [submitting, setSubmitting] = useState(false);
   const [refreshToken, setRefreshToken] = useState(null);
   const [spotifyUser, setSpotifyUser] = useState(null);
+  const [playlists, setPlaylists] = useState(null);
+  const [playlistId, setPlaylistId] = useState(null);
+  const [playlistError, setPlaylistError] = useState('');
+
+  useEffect(() => {
+    if (!spotifyUser || !spotifyUser.id || !refreshToken || refreshToken === 'null') {
+      return;
+    }
+    DiscoverDailyHelper.getOwnPlaylists(spotifyUser.id, refreshToken)
+      .then((res) => setPlaylists(res.playlists))
+      .catch(() => {
+        setPlaylists([]);
+        setPlaylistError('Could not load your playlists. A new one will be created.');
+      });
+  }, [spotifyUser, refreshToken]);
 
   const optionRef = useRef(options);
 
@@ -48,9 +68,9 @@ export default function DiscoverDailySetup() {
       currentDiv.style.left = `${100 * increment * -1}vw`;
       nextDiv.style.left = '0vw';
 
-      if (curInput + increment === 5) {
+      if (curInput + increment === LAST_STEP) {
         document.getElementById('signupButton').style.left = '0vw';
-      } else if (curInput === 5 && increment < 0) {
+      } else if (curInput === LAST_STEP && increment < 0) {
         document.getElementById('signupButton').style.left = '100vw';
       }
 
@@ -173,7 +193,8 @@ export default function DiscoverDailySetup() {
     await DiscoverDailyHelper.signupUser(
       spotifyUser.id,
       refreshToken,
-      optionRef.current
+      optionRef.current,
+      playlistId
     );
     window.location = `${window.location.origin}/`;
   };
@@ -215,6 +236,9 @@ export default function DiscoverDailySetup() {
               <h3 style={{ paddingLeft: '3px', margin: '20px 0' }}>
                 You can always change these options later on.
               </h3>
+              <p style={{ color: '#b3b3b3', paddingLeft: '3px' }}>
+                {RANGE_HINT} Step {curInput + 1} of {LAST_STEP + 1}.
+              </p>
             </div>
             <div
               id="setupInput0"
@@ -224,9 +248,7 @@ export default function DiscoverDailySetup() {
               }}
             >
               <h3 className="spotifySliderHeader">Acoustics</h3>
-              <h5 className="spotifySliderDescription">
-                A confidence measure of whether the track is acoustic.
-              </h5>
+              <SliderInfo name="acousticness" part="what" />
               <Slider
                 className="spotifySlider"
                 ThumbComponent={SpotifySliderThumbComponent}
@@ -237,6 +259,7 @@ export default function DiscoverDailySetup() {
                 valueLabelDisplay="auto"
                 aria-labelledby="acousticness"
               />
+              <SliderInfo name="acousticness" part="ends" />
             </div>
             <div
               id="setupInput1"
@@ -246,10 +269,7 @@ export default function DiscoverDailySetup() {
               }}
             >
               <h3 className="spotifySliderHeader">Danceability</h3>
-              <h5 className="spotifySliderDescription">
-                Based on tempo, rhythm stability, beat strength, and overall
-                regularity.
-              </h5>
+              <SliderInfo name="danceability" part="what" />
               <Slider
                 className="spotifySlider"
                 ThumbComponent={SpotifySliderThumbComponent}
@@ -260,6 +280,7 @@ export default function DiscoverDailySetup() {
                 valueLabelDisplay="auto"
                 aria-labelledby="danceability"
               />
+              <SliderInfo name="danceability" part="ends" />
             </div>
             <div
               id="setupInput2"
@@ -269,9 +290,7 @@ export default function DiscoverDailySetup() {
               }}
             >
               <h3 className="spotifySliderHeader">Energy</h3>
-              <h5 className="spotifySliderDescription">
-                Represents a perceptual measure of intensity and activity.
-              </h5>
+              <SliderInfo name="energy" part="what" />
               <Slider
                 className="spotifySlider"
                 ThumbComponent={SpotifySliderThumbComponent}
@@ -280,6 +299,7 @@ export default function DiscoverDailySetup() {
                 valueLabelDisplay="auto"
                 aria-labelledby="energy"
               />
+              <SliderInfo name="energy" part="ends" />
             </div>
             <div
               id="setupInput3"
@@ -289,9 +309,7 @@ export default function DiscoverDailySetup() {
               }}
             >
               <h3 className="spotifySliderHeader">Instrumentality</h3>
-              <h5 className="spotifySliderDescription">
-                Values above 50 represent instrumental tracks.
-              </h5>
+              <SliderInfo name="instrumentalness" part="what" />
               <Slider
                 className="spotifySlider"
                 ThumbComponent={SpotifySliderThumbComponent}
@@ -302,6 +320,7 @@ export default function DiscoverDailySetup() {
                 valueLabelDisplay="auto"
                 aria-labelledby="instrumentalness"
               />
+              <SliderInfo name="instrumentalness" part="ends" />
             </div>
             <div
               id="setupInput4"
@@ -311,10 +330,7 @@ export default function DiscoverDailySetup() {
               }}
             >
               <h3 className="spotifySliderHeader">Popularity</h3>
-              <h5 className="spotifySliderDescription">
-                Based on the total number of plays the track has had and how
-                recent those plays are.
-              </h5>
+              <SliderInfo name="popularity" part="what" />
               <Slider
                 className="spotifySlider"
                 ThumbComponent={SpotifySliderThumbComponent}
@@ -325,6 +341,7 @@ export default function DiscoverDailySetup() {
                 valueLabelDisplay="auto"
                 aria-labelledby="popularity"
               />
+              <SliderInfo name="popularity" part="ends" />
             </div>
             <div
               id="setupInput5"
@@ -334,10 +351,7 @@ export default function DiscoverDailySetup() {
               }}
             >
               <h3 className="spotifySliderHeader">Mood</h3>
-              <h5 className="spotifySliderDescription">
-                High values correspond to positivity and happiness, while low
-                values correspond to negativity and sadness.
-              </h5>
+              <SliderInfo name="valence" part="what" />
               <Slider
                 className="spotifySlider"
                 ThumbComponent={SpotifySliderThumbComponent}
@@ -346,6 +360,34 @@ export default function DiscoverDailySetup() {
                 valueLabelDisplay="auto"
                 aria-labelledby="valence"
               />
+              <SliderInfo name="valence" part="ends" />
+            </div>
+            <div
+              id="setupInput6"
+              className="setupAnimationDiv setupAnimationClass"
+              style={{
+                left: '100vw',
+              }}
+            >
+              <h3 className="spotifySliderHeader">Your playlist</h3>
+              <div style={{ color: '#ddd', fontSize: 15, margin: '4px 0 12px', textAlign: 'left' }}>
+                Pick one of your playlists to fill every day, or let the app
+                create a new private &quot;Discover Daily&quot; playlist. The
+                chosen playlist is completely replaced on every update.
+              </div>
+              {playlists === null ? (
+                <CircularProgress />
+              ) : (
+                <PlaylistPicker
+                  playlists={playlists}
+                  value={playlistId}
+                  onChange={setPlaylistId}
+                  disabled={submitting}
+                />
+              )}
+              {playlistError ? (
+                <div style={{ color: '#e0a800', fontSize: 13, marginTop: 6 }}>{playlistError}</div>
+              ) : null}
             </div>
 
             <button
@@ -371,7 +413,7 @@ export default function DiscoverDailySetup() {
             />
           </Row>
         </Col>
-        {curInput < 5 ? (
+        {curInput < LAST_STEP ? (
           <Col className="setupPageSideColumn">
             <button
               className="setupPageArrowButton"

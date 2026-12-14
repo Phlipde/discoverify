@@ -2,19 +2,30 @@ const UserModel = require('../models/userSchema');
 const SpotifyHelper = require('../helpers/spotifyHelper');
 const {
   encryptUserId,
+  decryptUserId,
   getEncryptedUserIdCandidates,
 } = require('../helpers/userIdCrypto');
 const logger = require('../helpers/logger');
 
+const crypto = require('crypto');
+const history = require('../helpers/historyStore');
+const { emptyTaste, DROP_BELOW } = require('../helpers/taste');
+const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
+
 class UserController {
-  static async subscribeUser(userId, refreshToken, options) {
+  static async subscribeUser(userId, refreshToken, options, extra = {}) {
     let user = await UserController.getUser(userId);
 
     if (user) {
       user.refreshToken = refreshToken;
+      if (extra.displayName) user.displayName = extra.displayName;
       await user.save();
     } else {
       user = await UserController.createUser(userId, refreshToken, options);
+      if (extra.displayName) user.displayName = extra.displayName;
+      // chosen during onboarding; empty = create a new "Discover Daily"
+      if (extra.playlistId) user.playlistId = extra.playlistId;
+      await user.save();
       await SpotifyHelper.updatePlaylist(user, null);
       logger.info(
         { event: 'user_subscribed', userId, playlistId: user.playlistId },
@@ -52,6 +63,9 @@ class UserController {
 
   static async deleteUser(userId) {
     logger.info({ event: 'user_unsubscribe', userId }, 'User unsubscribed');
+
+    const existing = await UserController.getUser(userId);
+    if (existing) history.forget(existing.userId);
 
     const deleteResponse = await UserModel.deleteOne({
       userId: { $in: getEncryptedUserIdCandidates(userId) },
@@ -91,12 +105,165 @@ class UserController {
 
   static filterState(user) {
     const obj = user.toObject();
+    const t = obj.taste || {};
+    const scores = Object.values(t.artistScores || {});
     return {
       filters: obj.filters,
       flaggedArtists: obj.flaggedArtists || [],
       recentTracks: obj.recentTracks || [],
       recentlyBlocked: obj.recentlyBlocked || [],
+      lastRun: obj.lastRun || null,
+      playlistId: obj.playlistId || null,
+      features: obj.features,
+      taste: {
+        lastLearnedAt: t.lastLearnedAt || null,
+        likedArtists: scores.filter((v) => v > 0).length,
+        avoidedArtists: scores.filter((v) => v <= DROP_BELOW).length,
+        likedSeeds: (t.likedSeeds || []).length,
+        skipped: (t.skipped || []).length,
+      },
+      archive: obj.archive,
+      historyCount: history.count(obj.userId),
+      extraPlaylists: (obj.extraPlaylists || []).map((e) => ({
+        id: e.id,
+        name: e.name,
+        playlistId: e.playlistId || null,
+        playlistOptions: e.playlistOptions,
+        recentTracks: e.recentTracks || [],
+        lastRun: e.lastRun || null,
+      })),
+      maxExtraPlaylists: MAX_EXTRA,
+      presets: Object.keys(PRESETS),
     };
+  }
+
+  static sanitizeFeatures(input, current) {
+    const f = { ...(current || {}), ...(input || {}) };
+    return {
+      noRepeat: f.noRepeat !== false,
+      learning: f.learning !== false,
+      archive: ['daily', 'weekly', 'off'].includes(f.archive) ? f.archive : 'daily',
+    };
+  }
+
+  static async updateFeatures(userId, features) {
+    const user = await this.getUser(userId);
+    user.features = UserController.sanitizeFeatures(features, user.features);
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  static async resetTaste(userId) {
+    const user = await this.getUser(userId);
+    user.taste = emptyTaste();
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  static sanitizeRange(v, fallback) {
+    if (!Array.isArray(v) || v.length !== 2) return fallback;
+    const a = Math.max(0, Math.min(100, Math.round(Number(v[0]))));
+    const b = Math.max(0, Math.min(100, Math.round(Number(v[1]))));
+    if (Number.isNaN(a) || Number.isNaN(b)) return fallback;
+    return [Math.min(a, b), Math.max(a, b)];
+  }
+
+  static sanitizePlaylistOptions(input, base) {
+    const out = { ...base };
+    const seeds = input && Array.isArray(input.seeds) ? input.seeds : base.seeds;
+    out.seeds = seeds
+      .filter((x) => ['AT', 'MT', 'ST', 'AA', 'MA', 'SA'].includes(x))
+      .slice(0, 5);
+    if (!out.seeds.length) out.seeds = [...base.seeds];
+    for (const k of [
+      'acousticness',
+      'danceability',
+      'energy',
+      'instrumentalness',
+      'popularity',
+      'valence',
+    ]) {
+      out[k] = UserController.sanitizeRange(input && input[k], base[k]);
+    }
+    return out;
+  }
+
+  static async addExtraPlaylist(userId, name, preset) {
+    const user = await this.getUser(userId);
+    const extras = user.extraPlaylists || [];
+    if (extras.length >= MAX_EXTRA) {
+      throw new Error(`At most ${MAX_EXTRA} extra playlists`);
+    }
+    const base = user.toObject().playlistOptions;
+    const options = UserController.sanitizePlaylistOptions(
+      { ...base, ...(PRESETS[preset] || {}) },
+      base
+    );
+    extras.push({
+      id: crypto.randomBytes(6).toString('hex'),
+      name: String(name || 'Discover Daily 2').trim().slice(0, 80) || 'Discover Daily 2',
+      playlistId: null,
+      playlistOptions: options,
+      recentTracks: [],
+      recentlyBlocked: [],
+      lastRun: null,
+    });
+    user.extraPlaylists = extras;
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  static async updateExtraPlaylist(userId, id, changes) {
+    const user = await this.getUser(userId);
+    const entry = (user.extraPlaylists || []).find((e) => e.id === id);
+    if (!entry) throw new Error('Unknown playlist profile');
+    if (changes.name !== undefined) {
+      entry.name = String(changes.name).trim().slice(0, 80) || entry.name;
+    }
+    if (changes.playlistOptions) {
+      entry.playlistOptions = UserController.sanitizePlaylistOptions(
+        changes.playlistOptions,
+        entry.playlistOptions || user.toObject().playlistOptions
+      );
+    }
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  static async removeExtraPlaylist(userId, id) {
+    const user = await this.getUser(userId);
+    user.extraPlaylists = (user.extraPlaylists || []).filter((e) => e.id !== id);
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  /** Overview for the admin menu. */
+  static adminUserSummary(user) {
+    const obj = user.toObject();
+    let spotifyId = null;
+    try {
+      spotifyId = decryptUserId(obj.userId);
+    } catch (e) {
+      spotifyId = null;
+    }
+    return {
+      spotifyId,
+      displayName: obj.displayName || null,
+      lastUpdated: obj.lastUpdated || null,
+      playlistId: obj.playlistId || null,
+      extraPlaylists: (obj.extraPlaylists || []).length,
+      lastRun: obj.lastRun || null,
+      historyCount: history.count(obj.userId),
+    };
+  }
+
+  /** Which profile already writes to playlistId (to avoid two writers). */
+  static playlistOwner(user, playlistId) {
+    if (!playlistId) return null;
+    if (user.playlistId === playlistId) return 'main';
+    if (user.archive && user.archive.playlistId === playlistId) return 'archive';
+    const e = (user.extraPlaylists || []).find((x) => x.playlistId === playlistId);
+    return e ? e.id : null;
   }
 
   static sanitizeFilters(input, current) {

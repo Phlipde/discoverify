@@ -1,5 +1,6 @@
 const { makeModel } = require('../helpers/db');
 const { DEFAULT_BLOCKED_GENRES } = require('../helpers/trackFilter');
+const { emptyTaste } = require('../helpers/taste');
 
 // Fields: userId (encrypted Spotify user id), refreshToken, playlistId,
 // lastUpdated, playlistOptions, filters, flaggedArtists, recentTracks,
@@ -34,6 +35,19 @@ const defaults = () => ({
   // What went into the last playlist, and what the filters kept out
   recentTracks: [],
   recentlyBlocked: [],
+  lastRun: null,
+  features: {
+    // never suggest a track twice
+    noRepeat: true,
+    // learn from plays and likes of the last playlist
+    learning: true,
+    // 'daily' | 'weekly' | 'off'
+    archive: 'daily',
+  },
+  taste: emptyTaste(),
+  archive: { playlistId: null, lastArchivedAt: null, lastCount: 0 },
+  // [{ id, name, playlistId, playlistOptions, recentTracks, recentlyBlocked, lastRun }]
+  extraPlaylists: [],
 });
 
 module.exports = makeModel({

@@ -9,6 +9,8 @@ function clientId() {
 }
 
 export function getRedirectUri() {
+  const cfg = window.DISCOVERIFY_CONFIG || {};
+  if (cfg.publicUrl) return `${cfg.publicUrl}/redirect`;
   return (
     process.env.REACT_APP_REDIRECT_URI || `${window.location.origin}/redirect`
   );

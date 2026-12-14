@@ -33,13 +33,30 @@ app.use(express.urlencoded({ extended: false }));
 app.use('/api/discover-daily', discoverDailyRouter);
 
 // Runtime settings for the web UI, so one prebuilt image works for everyone.
+function publicOrigin() {
+  try {
+    return process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL).origin : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 app.get('/config.js', (req, res) => {
   const config = {
     clientId: process.env.SPOTIFY_API_CLIENT_ID || '',
+    // e.g. https://discoverify.example.com; Spotify login only works there
+    publicUrl: publicOrigin(),
   };
   res.type('application/javascript');
   res.set('Cache-Control', 'no-store');
-  res.send(`window.DISCOVERIFY_CONFIG = ${JSON.stringify(config)};`);
+  // Opened via the LAN IP? Send the browser to the public HTTPS address,
+  // because Spotify rejects http://<ip> as redirect URI.
+  res.send(
+    `window.DISCOVERIFY_CONFIG = ${JSON.stringify(config)};\n` +
+      'if (window.DISCOVERIFY_CONFIG.publicUrl && window.location.origin !== window.DISCOVERIFY_CONFIG.publicUrl) {\n' +
+      '  window.location.replace(window.DISCOVERIFY_CONFIG.publicUrl + window.location.pathname + window.location.search);\n' +
+      '}\n'
+  );
 });
 
 const frontend = path.resolve(

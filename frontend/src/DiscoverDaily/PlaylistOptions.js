@@ -21,6 +21,7 @@ import ListItemText from '@material-ui/core/ListItemText';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { images } from './images';
+import SliderInfo from '../components/SliderInfo';
 
 import './discoverDaily.scss';
 
@@ -410,9 +411,7 @@ export default function DiscoverDailyPlaylistOptions() {
                   }}
                 >
                   <h3 className="spotifySliderHeader">Acoustics</h3>
-                  <h5 className="spotifySliderDescription">
-                    A confidence measure of whether the track is acoustic.
-                  </h5>
+                  <SliderInfo name="acousticness" part="what" />
                   <Slider
                     className="spotifySlider"
                     ThumbComponent={SpotifySliderThumbComponent}
@@ -423,11 +422,9 @@ export default function DiscoverDailyPlaylistOptions() {
                     valueLabelDisplay="auto"
                     aria-labelledby="acousticness"
                   />
+                  <SliderInfo name="acousticness" part="ends" />
                   <h3 className="spotifySliderHeader">Danceability</h3>
-                  <h5 className="spotifySliderDescription">
-                    Based on tempo, rhythm stability, beat strength, and overall
-                    regularity.
-                  </h5>
+                  <SliderInfo name="danceability" part="what" />
                   <Slider
                     className="spotifySlider"
                     ThumbComponent={SpotifySliderThumbComponent}
@@ -438,10 +435,9 @@ export default function DiscoverDailyPlaylistOptions() {
                     valueLabelDisplay="auto"
                     aria-labelledby="danceability"
                   />
+                  <SliderInfo name="danceability" part="ends" />
                   <h3 className="spotifySliderHeader">Energy</h3>
-                  <h5 className="spotifySliderDescription">
-                    Represents a perceptual measure of intensity and activity.
-                  </h5>
+                  <SliderInfo name="energy" part="what" />
                   <Slider
                     className="spotifySlider"
                     ThumbComponent={SpotifySliderThumbComponent}
@@ -450,10 +446,9 @@ export default function DiscoverDailyPlaylistOptions() {
                     valueLabelDisplay="auto"
                     aria-labelledby="energy"
                   />
+                  <SliderInfo name="energy" part="ends" />
                   <h3 className="spotifySliderHeader">Instrumentality</h3>
-                  <h5 className="spotifySliderDescription">
-                    Values above 50 represent instrumental tracks.
-                  </h5>
+                  <SliderInfo name="instrumentalness" part="what" />
                   <Slider
                     className="spotifySlider"
                     ThumbComponent={SpotifySliderThumbComponent}
@@ -464,11 +459,9 @@ export default function DiscoverDailyPlaylistOptions() {
                     valueLabelDisplay="auto"
                     aria-labelledby="instrumentalness"
                   />
+                  <SliderInfo name="instrumentalness" part="ends" />
                   <h3 className="spotifySliderHeader">Popularity</h3>
-                  <h5 className="spotifySliderDescription">
-                    Based on the total number of plays the track has had and how
-                    recent those plays are.
-                  </h5>
+                  <SliderInfo name="popularity" part="what" />
                   <Slider
                     className="spotifySlider"
                     ThumbComponent={SpotifySliderThumbComponent}
@@ -479,11 +472,9 @@ export default function DiscoverDailyPlaylistOptions() {
                     valueLabelDisplay="auto"
                     aria-labelledby="popularity"
                   />
+                  <SliderInfo name="popularity" part="ends" />
                   <h3 className="spotifySliderHeader">Mood</h3>
-                  <h5 className="spotifySliderDescription">
-                    High values correspond to positivity and happiness, while
-                    low values correspond to negativity and sadness.
-                  </h5>
+                  <SliderInfo name="valence" part="what" />
                   <Slider
                     className="spotifySlider"
                     ThumbComponent={SpotifySliderThumbComponent}
@@ -494,6 +485,7 @@ export default function DiscoverDailyPlaylistOptions() {
                     valueLabelDisplay="auto"
                     aria-labelledby="valence"
                   />
+                  <SliderInfo name="valence" part="ends" />
                   <h3 className="spotifySliderHeader">Recommendation Seeds</h3>
                   <h5 className="spotifySliderDescription">
                     These are your top tracks and artists taken from different

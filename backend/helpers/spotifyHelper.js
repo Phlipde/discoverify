@@ -8,6 +8,11 @@ const { filterTracks, trackSummary } = require('./playlistFilter');
 const { getCandidates } = require('./recommendations');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
+const history = require('./historyStore');
+const taste = require('./taste');
+const { notify } = require('./notifier');
+const archive = require('./archive');
+const { profilesOf, MAIN_PROFILE } = require('./profiles');
 
 const CLIENT_ID = process.env.SPOTIFY_API_CLIENT_ID;
 const CLIENT_SECRET = process.env.SPOTIFY_API_CLIENT_SECRET;
@@ -15,6 +20,10 @@ const CLIENT_SECRET = process.env.SPOTIFY_API_CLIENT_SECRET;
 const PLAYLIST_NAME = 'Discover Daily';
 const PLAYLIST_DESCRIPTION =
   'Daily music, curated for you based on your listening history by your self-hosted Discoverify.';
+
+function who(user, userId) {
+  return user.displayName ? `${user.displayName} (${userId})` : userId;
+}
 
 function SpotifyAPIException(deleteUser) {
   this.deleteUser = deleteUser;
@@ -250,64 +259,96 @@ class SpotifyHelper {
     return result;
   }
 
-  static async getTracks(user, userId, tracksInPlaylist, seeds, accessToken) {
+  /**
+   * Picks the tracks for one profile's playlist.
+   * Order: new tracks, then yesterday's (backfill), then older suggestions,
+   * then tracks you already liked.
+   */
+  static async getTracks(
+    user,
+    userId,
+    tracksInPlaylist,
+    seeds,
+    accessToken,
+    profile = null,
+    taken = new Set(),
+    dryRun = false
+  ) {
     const PLAYLIST_SIZE = 30;
-    let usr = user;
+    const target = profile ? profile.target : user;
+    const profileKey = profile ? profile.key : MAIN_PROFILE;
+    const features = user.features || {};
+    const learning = features.learning !== false;
+    const noRepeat = features.noRepeat !== false;
 
-    if (!user.playlistOptions) {
-      usr = await UserController.restorePlaylistOptions(userId);
+    let options = target.playlistOptions;
+    if (!options && target === user) {
+      options = (await UserController.restorePlaylistOptions(userId))
+        .playlistOptions;
+    }
+    options = options || user.playlistOptions;
+
+    const negativeSeeds = learning
+      ? taste.pickRandom((user.taste && user.taste.skipped) || [], 5)
+      : [];
+    const candidates = await getCandidates(options, seeds, accessToken, {
+      negativeSeeds,
+    });
+
+    const filtered = await filterTracks(user, candidates, accessToken);
+    let pool = filtered.kept.filter((t) => !taken.has(t.id));
+    const blocked = [...filtered.blocked];
+    if (learning) {
+      const ranked = taste.rank(pool, user.taste);
+      pool = ranked.kept;
+      blocked.push(...ranked.dropped);
     }
 
-    const candidates = await getCandidates(
-      usr.playlistOptions,
-      seeds,
-      accessToken
-    );
-
-    const { kept, blocked } = await filterTracks(user, candidates, accessToken);
-    const summaries = new Map(kept.map((t) => [t.uri, trackSummary(t)]));
-
-    const trackIds = kept.map((t) => t.id);
-    const uris = kept.map((t) => t.uri);
+    const summaries = new Map(pool.map((t) => [t.uri, trackSummary(t)]));
+    const trackIds = pool.map((t) => t.id);
     const liked =
-      kept.length === 0 ? [] : await this.getLiked(trackIds, accessToken);
+      pool.length === 0 ? [] : await this.getLiked(trackIds, accessToken);
+    const seen = noRepeat
+      ? history.seenBefore(user.userId, trackIds)
+      : new Set();
 
-    const likedTracks = new Set();
-    const alreadyInPlaylist = new Set();
-    const playlistUris = new Set();
-    for (let i = 0; i < liked.length; i += 1) {
-      if (tracksInPlaylist.has(trackIds[i])) {
-        // yesterday's tracks only come back as backfill
-        if (!liked[i]) alreadyInPlaylist.add(uris[i]);
-      } else if (!liked[i]) {
-        if (playlistUris.size < PLAYLIST_SIZE) playlistUris.add(uris[i]);
-      } else {
-        likedTracks.add(uris[i]);
-      }
-    }
+    const fresh = [];
+    const yesterday = [];
+    const older = [];
+    const likedTracks = [];
+    pool.forEach((t, i) => {
+      if (liked[i]) likedTracks.push(t);
+      else if (tracksInPlaylist.has(t.id)) yesterday.push(t);
+      else if (seen.has(t.id)) older.push(t);
+      else fresh.push(t);
+    });
 
-    for (const track of alreadyInPlaylist) {
-      if (playlistUris.size >= PLAYLIST_SIZE) break;
-      playlistUris.add(track);
-    }
+    const chosen = [...fresh, ...yesterday, ...older, ...likedTracks].slice(
+      0,
+      PLAYLIST_SIZE
+    );
+    chosen.forEach((t) => taken.add(t.id));
+    if (!dryRun) history.record(user.userId, profileKey, chosen);
 
-    for (const track of likedTracks) {
-      if (playlistUris.size >= PLAYLIST_SIZE) break;
-      playlistUris.add(track);
-    }
-
-    const result = Array.from(playlistUris);
-    user.recentTracks = result.map((uri) => summaries.get(uri)).filter(Boolean);
-    user.recentlyBlocked = blocked.map((b) => ({
+    target.recentTracks = chosen
+      .map((t) => summaries.get(t.uri))
+      .filter(Boolean);
+    target.recentlyBlocked = blocked.map((b) => ({
       ...b.track,
       reason: b.reason,
     }));
+    target.lastRun = {
+      at: Date.now(),
+      count: chosen.length,
+      fresh: Math.min(fresh.length, PLAYLIST_SIZE),
+      repeatsSkipped: seen.size,
+    };
 
-    return result;
+    return chosen.map((t) => t.uri);
   }
 
   static async updatePlaylistTracks(playlistId, tracks, accessToken) {
-    await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
+    const res = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -317,6 +358,9 @@ class SpotifyHelper {
         uris: tracks,
       }),
     });
+    if (res && res.ok === false) {
+      throw new Error(`Spotify rejected the playlist update (HTTP ${res.status})`);
+    }
   }
 
   static async getPlaylist(userId, playlistId, accessToken) {
@@ -337,7 +381,9 @@ class SpotifyHelper {
 
       resultJSON = await result.json();
 
-      return resultJSON.owner.id === userId ? resultJSON : null;
+      return resultJSON && resultJSON.owner && resultJSON.owner.id === userId
+        ? resultJSON
+        : null;
     } catch (e) {
       logger.warn(
         { event: 'spotify_playlist_fetch_retry', err: e.message },
@@ -357,7 +403,9 @@ class SpotifyHelper {
 
       resultJSON = await result.json();
 
-      return resultJSON.owner.id === userId ? resultJSON : null;
+      return resultJSON && resultJSON.owner && resultJSON.owner.id === userId
+        ? resultJSON
+        : null;
     }
   }
 
@@ -373,7 +421,7 @@ class SpotifyHelper {
     );
   }
 
-  static async createPlaylist(user, userId, accessToken) {
+  static async createNamedPlaylist(name, description, accessToken) {
     const response = await fetch(
       // POST /users/{id}/playlists was removed in Feb 2026
       'https://api.spotify.com/v1/me/playlists',
@@ -383,19 +431,25 @@ class SpotifyHelper {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({
-          name: PLAYLIST_NAME,
-          public: false,
-          description: PLAYLIST_DESCRIPTION,
-        }),
+        body: JSON.stringify({ name, public: false, description }),
       }
     );
+    const json = await response.json();
+    if (!json || !json.id) {
+      throw new Error(`Could not create playlist "${name}"`);
+    }
+    return json;
+  }
 
-    const responseJSON = await response.json();
-
-    user.playlistId = responseJSON.id;
-
-    return responseJSON;
+  /** Creates the playlist for a profile and remembers its id on target. */
+  static async createPlaylist(target, name, accessToken) {
+    const playlist = await this.createNamedPlaylist(
+      name || PLAYLIST_NAME,
+      PLAYLIST_DESCRIPTION,
+      accessToken
+    );
+    target.playlistId = playlist.id;
+    return playlist;
   }
 
   static async getMe(accessToken) {
@@ -426,19 +480,35 @@ class SpotifyHelper {
   }
 
   // Playlists the user owns (only those can be written to).
+  static playlistInfo(p) {
+    const images = (p.images || []).filter((i) => i && i.url);
+    const page = p.items || p.tracks || {};
+    return {
+      id: p.id,
+      name: p.name,
+      image: images.length ? images[0].url : null,
+      thumb: images.length ? images[images.length - 1].url : null,
+      trackCount: typeof page.total === 'number' ? page.total : null,
+      owner: (p.owner && (p.owner.display_name || p.owner.id)) || null,
+      public: p.public === true,
+      collaborative: p.collaborative === true,
+      description: String(p.description || '')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#x27;|&#39;/g, "'")
+        .trim(),
+      url: (p.external_urls && p.external_urls.spotify) || null,
+    };
+  }
+
   static async getOwnPlaylists(userId, accessToken) {
     const result = [];
     let page = await this.getUserPlaylists(accessToken);
     while (page && page.items) {
       page.items
         .filter((p) => p && p.owner && p.owner.id === userId)
-        .forEach((p) =>
-          result.push({
-            id: p.id,
-            name: p.name,
-            image: p.images && p.images.length ? p.images[0].url : null,
-          })
-        );
+        .forEach((p) => result.push(this.playlistInfo(p)));
       page = page.next ? await this.getGenericFetch(page.next, accessToken) : null;
     }
     return result;
@@ -492,111 +562,178 @@ class SpotifyHelper {
     });
   }
 
+  static async seedsFor(user, options, accessToken) {
+    const allTop = await this.getAllTop(options, accessToken);
+    const seeds = this.getSeeds(options, allTop);
+    const features = user.features || {};
+    const likedSeeds = (user.taste && user.taste.likedSeeds) || [];
+    if (features.learning !== false && likedSeeds.length) {
+      // Tracks you liked from earlier playlists steer the next one.
+      seeds.tracks = [
+        ...new Set([...taste.pickRandom(likedSeeds, 2), ...seeds.tracks]),
+      ];
+    }
+    return seeds;
+  }
+
+  static async updateProfile(user, userId, profile, accessToken, taken, cover) {
+    const { target } = profile;
+    const options = target.playlistOptions || user.playlistOptions;
+    const seeds = await this.seedsFor(user, options, accessToken);
+
+    let playlist = await this.getPlaylist(userId, target.playlistId, accessToken);
+    if (
+      !playlist ||
+      !(await this.doesMyPlaylistExists(target.playlistId, accessToken))
+    ) {
+      playlist = await this.createPlaylist(target, profile.name, accessToken);
+      logger.info(
+        { event: 'playlist_created', userId, profile: profile.key },
+        `Created playlist "${profile.name}"`
+      );
+    }
+
+    const tracks = await this.getTracks(
+      user,
+      userId,
+      this.getPlaylistTrackIds(playlist),
+      seeds,
+      accessToken,
+      profile,
+      taken
+    );
+    await this.updatePlaylistTracks(playlist.id, tracks, accessToken);
+    if (cover) {
+      await this.addPlaylistCover(playlist.id, cover, accessToken);
+    }
+    return {
+      profile: profile.key,
+      name: profile.name,
+      playlistId: playlist.id,
+      count: tracks.length,
+    };
+  }
+
+  static async learnFromLastRun(user, accessToken) {
+    if ((user.features || {}).learning === false) return null;
+    const byId = new Map();
+    profilesOf(user, PLAYLIST_NAME).forEach((p) =>
+      (p.target.recentTracks || []).forEach((t) => t && byId.set(t.id, t))
+    );
+    try {
+      return await taste.learn(user, [...byId.values()], accessToken, (ids, t) =>
+        this.getLiked(ids, t)
+      );
+    } catch (e) {
+      logger.warn({ event: 'taste_learn_failed', err: e.message }, 'Learning step failed');
+      return null;
+    }
+  }
+
+  /**
+   * Updates every playlist of a user (main + extra ones), learns from the
+   * last run, archives, and sends a notification when something goes wrong.
+   * @returns {Promise<{ok: boolean, results: object[], problems: string[]}>}
+   */
   static async updatePlaylist(user, playlistCover) {
     const start = Date.now();
     let userId = 'UNKNOWN';
+    const problems = [];
+    const results = [];
 
     try {
-      // FIX: Move decryption inside the try block
       userId = decryptUserId(user.userId);
-
       logger.info(
-        {
-          event: 'playlist_update_started',
-          userId,
-          playlistId: user.playlistId || null,
-        },
+        { event: 'playlist_update_started', userId },
         `Starting playlist update for user: ${userId}`
       );
 
       const accessToken = await this.getNewAccessToken(user.refreshToken);
+      if (!user.displayName) {
+        try {
+          const me = await this.getMe(accessToken);
+          user.displayName = (me && (me.display_name || me.id)) || undefined;
+        } catch (e) {
+          // only cosmetic
+        }
+      }
+      await this.learnFromLastRun(user, accessToken);
 
-      const seeds = this.getAllTop(
-        user.playlistOptions,
-        accessToken
-      ).then((allTop) => this.getSeeds(user.playlistOptions, allTop));
-
-      let playlist = this.getPlaylist(userId, user.playlistId, accessToken);
-
-      const doesMyPlaylistExist = this.doesMyPlaylistExists(
-        user.playlistId,
-        accessToken
-      );
-
-      if (!(await playlist) || !(await doesMyPlaylistExist)) {
-        playlist = await this.createPlaylist(user, userId, accessToken);
-        logger.info(
-          {
-            event: 'playlist_created',
+      const taken = new Set();
+      for (const profile of profilesOf(user, PLAYLIST_NAME)) {
+        try {
+          const r = await this.updateProfile(
+            user,
             userId,
-          },
-          'Created new Discover Daily playlist'
-        );
+            profile,
+            accessToken,
+            taken,
+            profile.key === MAIN_PROFILE ? playlistCover : null
+          );
+          results.push(r);
+          if (r.count === 0) {
+            problems.push(`„${profile.name}“: keine passenden Songs gefunden.`);
+          }
+        } catch (e) {
+          if (e.deleteUser) throw e;
+          logger.error(
+            { event: 'profile_update_failed', userId, profile: profile.key, err: e.message },
+            `Update of "${profile.name}" failed`
+          );
+          problems.push(`„${profile.name}“: ${e.message}`);
+        }
       }
 
-      const playlistId = (await playlist).id;
-      const tracksAlreadyInPlaylist = this.getPlaylistTrackIds(await playlist);
+      if (archive.isDue(user)) {
+        try {
+          await archive.run(user, userId, accessToken, this);
+        } catch (e) {
+          problems.push(`Archiv: ${e.message}`);
+        }
+      }
 
-      const tracks = await this.getTracks(
-        user,
-        userId,
-        tracksAlreadyInPlaylist,
-        await seeds,
-        accessToken
-      );
-
-      // FIX 1: Await Spotify API track replacement
-      await this.updatePlaylistTracks(playlistId, tracks, accessToken);
-
-      // FIX 2: Await MongoDB timestamp update
       user.lastUpdated = new Date();
       await user.save();
 
-      if (playlistCover) {
-        await this.addPlaylistCover(playlistId, playlistCover, accessToken);
-      }
-
-      const durationMs = Date.now() - start;
       logger.info(
         {
           event: 'playlist_updated',
           userId,
-          playlistId,
-          trackCount: tracks.length,
-          durationMs,
+          playlists: results.length,
+          trackCount: results.reduce((n, r) => n + r.count, 0),
+          durationMs: Date.now() - start,
         },
-        `Playlist updated for user: ${userId}`
+        `Playlists updated for user: ${userId}`
       );
     } catch (e) {
       const durationMs = Date.now() - start;
-
       if (e.deleteUser) {
         logger.warn(
-          {
-            event: 'playlist_update_failed',
-            userId,
-            playlistId: user.playlistId || null,
-            reason: 'token_expired',
-            durationMs,
-          },
+          { event: 'playlist_update_failed', userId, reason: 'token_expired', durationMs },
           `Playlist update failed — token expired for user: ${userId}`
         );
-        // await UserController.deleteUser(userId);
-        return;
+        const url = process.env.PUBLIC_URL ? ` unter ${process.env.PUBLIC_URL}` : '';
+        await notify(
+          'Discoverify: Spotify-Login abgelaufen',
+          `${who(user, userId)}: Der Spotify-Zugang ist nicht mehr gültig. Bitte melde dich${url} neu an, sonst bleibt deine Playlist stehen.`
+        );
+        return { ok: false, results, problems: ['Spotify-Login abgelaufen'] };
       }
 
       logger.error(
-        {
-          event: 'playlist_update_failed',
-          userId,
-          playlistId: user.playlistId || null,
-          reason: 'unknown',
-          err: e.message,
-          durationMs,
-        },
+        { event: 'playlist_update_failed', userId, reason: 'unknown', err: e.message, durationMs },
         `Playlist update failed for user: ${userId}`
       );
+      problems.push(e.message);
     }
+
+    if (problems.length) {
+      await notify(
+        'Discoverify: Problem beim Update',
+        `${who(user, userId)}\n${problems.join('\n')}`
+      );
+    }
+    return { ok: problems.length === 0, results, problems };
   }
 
   static async updatePlaylists(users) {
@@ -710,7 +847,10 @@ class SpotifyHelper {
           userId,
           tracksAlreadyInPlaylist,
           await seeds,
-          accessToken
+          accessToken,
+          null,
+          new Set(),
+          true
         );
 
         logger.info(

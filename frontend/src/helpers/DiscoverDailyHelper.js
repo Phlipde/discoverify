@@ -2,7 +2,7 @@ function DiscoverifyAPIException(deletedUser) {
   this.deletedUser = deletedUser;
 }
 class DiscoverDailyHelper {
-  static async signupUser(userId, refreshToken, options) {
+  static async signupUser(userId, refreshToken, options, playlistId = null) {
     const response = await fetch('/api/discover-daily/subscribe', {
       method: 'POST',
       headers: {
@@ -13,6 +13,7 @@ class DiscoverDailyHelper {
         userId,
         refreshToken,
         options,
+        playlistId,
       }),
     });
 
@@ -86,7 +87,9 @@ class DiscoverDailyHelper {
       body: JSON.stringify({ userId, accessToken, ...body }),
     });
     const json = await response.json();
-    if (!json.success) throw new Error(`${path} failed (${response.status})`);
+    if (!json.success) {
+      throw new Error(json.error || `${path} failed (${response.status})`);
+    }
     return json;
   }
 
@@ -122,10 +125,49 @@ class DiscoverDailyHelper {
     return DiscoverDailyHelper.authedPost('playlists', userId, refreshToken);
   }
 
-  static setPlaylist(userId, refreshToken, playlistId) {
+  static setPlaylist(userId, refreshToken, playlistId, profileId = 'main') {
     return DiscoverDailyHelper.authedPost('setPlaylist', userId, refreshToken, {
       playlistId,
+      profileId,
     });
+  }
+
+  static updateFeatures(userId, refreshToken, features) {
+    return DiscoverDailyHelper.authedPost('updateFeatures', userId, refreshToken, {
+      features,
+    });
+  }
+
+  static resetTaste(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('resetTaste', userId, refreshToken);
+  }
+
+  static addExtraPlaylist(userId, refreshToken, name, preset) {
+    return DiscoverDailyHelper.authedPost('addExtraPlaylist', userId, refreshToken, {
+      name,
+      preset,
+    });
+  }
+
+  static updateExtraPlaylist(userId, refreshToken, id, changes) {
+    return DiscoverDailyHelper.authedPost('updateExtraPlaylist', userId, refreshToken, {
+      id,
+      ...changes,
+    });
+  }
+
+  static removeExtraPlaylist(userId, refreshToken, id) {
+    return DiscoverDailyHelper.authedPost('removeExtraPlaylist', userId, refreshToken, {
+      id,
+    });
+  }
+
+  static updateNow(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('updateNow', userId, refreshToken);
+  }
+
+  static admin(action, userId, refreshToken, body = {}) {
+    return DiscoverDailyHelper.authedPost(`admin/${action}`, userId, refreshToken, body);
   }
 
   static async getUser(userId, accessToken) {
