@@ -66,15 +66,18 @@ function featureTargets(options = {}) {
   return t;
 }
 
-function reccoBeatsUrl(seeds, targets, size) {
+function reccoBeatsUrl(seeds, targets, size, negativeSeeds = []) {
   const params = new URLSearchParams({ size: String(size) });
   params.set('seeds', seeds.join(','));
+  if (negativeSeeds.length) {
+    params.set('negativeSeeds', negativeSeeds.slice(0, 5).join(','));
+  }
   for (const [k, v] of Object.entries(targets)) params.set(k, String(v));
   return `${RECCOBEATS_URL}?${params.toString()}`;
 }
 
 /** @returns {Promise<string[]>} Spotify track ids */
-async function fromReccoBeats(seedTrackIds, options) {
+async function fromReccoBeats(seedTrackIds, options, negativeSeeds = []) {
   if (!seedTrackIds.length) return [];
   const targets = featureTargets(options);
   const parse = (body) =>
@@ -83,6 +86,12 @@ async function fromReccoBeats(seedTrackIds, options) {
       .filter(Boolean);
 
   try {
+    if (negativeSeeds.length) {
+      const withNeg = await getJson(
+        reccoBeatsUrl(seedTrackIds, targets, 100, negativeSeeds)
+      );
+      if (withNeg.ok) return parse(withNeg.body);
+    }
     const all = await getJson(reccoBeatsUrl(seedTrackIds, targets, 100));
     if (all.ok) return parse(all.body);
 
@@ -201,15 +210,16 @@ function shuffle(arr) {
 /**
  * @param {object} options  user.playlistOptions
  * @param {{tracks: string[], artists: string[]}} seeds  Spotify ids
+ * @param {{negativeSeeds?: string[]}} [extra]  tracks to steer away from
  * @returns {Promise<object[]>} full Spotify track objects, best first
  */
-async function getCandidates(options, seeds, accessToken) {
+async function getCandidates(options, seeds, accessToken, extra = {}) {
   const seedTracks = [
     ...seeds.tracks,
     ...(await tracksForArtists(seeds.artists, accessToken)),
   ].slice(0, 5);
 
-  let ids = await fromReccoBeats(seedTracks, options);
+  let ids = await fromReccoBeats(seedTracks, options, extra.negativeSeeds || []);
   const source = { reccobeats: ids.length, lastfm: 0 };
 
   if (ids.length < MIN_CANDIDATES && process.env.LASTFM_API_KEY) {
