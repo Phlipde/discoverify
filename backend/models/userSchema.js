@@ -47,7 +47,13 @@ const defaults = () => ({
     learning: true,
     // 'daily' | 'weekly' | 'off'
     archive: 'daily',
+    // new releases of artists you like get a slot in the main playlist
+    releaseRadar: true,
   },
+  // thumbs from the app: { trackId: { r: 1|-1, at, name, artists } }
+  ratings: {},
+  // "more like this" playlist: { playlistId, seed, builtAt, count }
+  bonus: { playlistId: null },
   taste: emptyTaste(),
   archive: { playlistId: null, lastArchivedAt: null, lastCount: 0 },
   // [{ id, name, playlistId, playlistOptions, recentTracks, recentlyBlocked, lastRun }]

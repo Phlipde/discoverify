@@ -332,6 +332,59 @@ export default function DiscoverDailyFilters() {
   const taste = state.taste || {};
   const extras = state.extraPlaylists || [];
 
+  const rate = (t, r) =>
+    run(async () => {
+      const current = (state.ratings || {})[t.id] || 0;
+      apply(
+        await DiscoverDailyHelper.rateTrack(user.userId, user.refreshToken, t, current === r ? 0 : r)
+      );
+    });
+
+  const moreLikeThis = (t) =>
+    run(async () => {
+      const res = await DiscoverDailyHelper.moreLikeThis(user.userId, user.refreshToken, t.id);
+      apply(res);
+    }, `"Discover Daily Bonus" now has songs like "${t.name}".`);
+
+  const thumb = (active) => ({
+    ...linkBtn,
+    fontSize: 16,
+    opacity: active ? 1 : 0.35,
+    filter: active ? 'none' : 'grayscale(1)',
+  });
+
+  const renderTrack = (t) => {
+    const r = (state.ratings || {})[t.id] || 0;
+    return (
+      <div key={t.id} style={{ marginBottom: 6 }}>
+        <button style={thumb(r === 1)} disabled={busy} title="Thumbs up" onClick={() => rate(t, 1)}>
+          <span role="img" aria-label="thumbs up">👍</span>
+        </button>
+        <button style={thumb(r === -1)} disabled={busy} title="Thumbs down" onClick={() => rate(t, -1)}>
+          <span role="img" aria-label="thumbs down">👎</span>
+        </button>{' '}
+        {t.name} <span style={small}>{t.album ? `· ${t.album}` : ''}</span>
+        <button style={linkBtn} disabled={busy} onClick={() => moreLikeThis(t)}>
+          more like this
+        </button>
+        <div style={{ ...small, marginLeft: 52 }}>
+          {t.artists.map((a) => (
+            <span key={a.id} style={{ marginRight: 10 }}>
+              {a.name}
+              {blockedIds.has(a.id) ? (
+                ' (blocked)'
+              ) : (
+                <button style={linkBtn} disabled={busy} onClick={() => block(a)}>
+                  block
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   const blockedIds = new Set(filters.blockedArtists.map((a) => a.id));
 
   return (
@@ -441,6 +494,21 @@ export default function DiscoverDailyFilters() {
             <button style={linkBtn} disabled={busy} onClick={resetTaste}>
               reset
             </button>
+          </p>
+
+          <label style={{ display: 'block', marginTop: 8 }}>
+            <input
+              type="checkbox"
+              checked={features.releaseRadar !== false}
+              disabled={busy || features.learning === false}
+              onChange={(e) => setFeature({ releaseRadar: e.target.checked })}
+            />{' '}
+            Release radar
+          </label>
+          <p style={{ ...small, marginLeft: 22 }}>
+            New releases (last 4 weeks) from up to 10 artists you like most go
+            to the top of Discover Daily, at most 5 a day. Needs learning to
+            be on.
           </p>
 
           <label style={{ display: 'block', marginTop: 8 }}>
@@ -687,34 +755,42 @@ export default function DiscoverDailyFilters() {
         </div>
 
         <div style={box}>
-          <h4>In your last playlist</h4>
+          <h4>Your latest songs</h4>
+          <p style={small}>
+            <span role="img" aria-label="thumbs up">👍</span> /{' '}
+            <span role="img" aria-label="thumbs down">👎</span> teach the app what you like (stronger than plays and
+            likes; thumbs down also keeps the song out for good). &quot;More like
+            this&quot; fills your &quot;Discover Daily Bonus&quot; playlist
+            with songs around that one right away.
+            {state.bonus && state.bonus.seed ? (
+              <>
+                {' '}Last bonus: {state.bonus.seed.name} ({state.bonus.count} songs){' '}
+                <a
+                  href={`https://open.spotify.com/playlist/${state.bonus.playlistId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#1db954' }}
+                >
+                  open
+                </a>
+              </>
+            ) : null}
+          </p>
           {state.recentTracks.length === 0 ? (
             <p style={small}>Nothing yet; this fills after the next update.</p>
           ) : (
-            state.recentTracks.map((t) => (
-              <div key={t.id} style={{ marginBottom: 4 }}>
-                {t.name} <span style={small}>{t.album ? `· ${t.album}` : ''}</span>
-                <div style={small}>
-                  {t.artists.map((a) => (
-                    <span key={a.id} style={{ marginRight: 10 }}>
-                      {a.name}
-                      {blockedIds.has(a.id) ? (
-                        ' (blocked)'
-                      ) : (
-                        <button
-                          style={linkBtn}
-                          disabled={busy}
-                          onClick={() => block(a)}
-                        >
-                          block
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))
+            state.recentTracks.map(renderTrack)
           )}
+          {extras
+            .filter((e) => (e.recentTracks || []).length)
+            .map((e) => (
+              <details key={e.id} style={{ marginTop: 10 }}>
+                <summary style={{ cursor: 'pointer', color: '#1db954' }}>
+                  In {e.name}
+                </summary>
+                {e.recentTracks.map(renderTrack)}
+              </details>
+            ))}
         </div>
 
         {state.recentlyBlocked.length > 0 ? (

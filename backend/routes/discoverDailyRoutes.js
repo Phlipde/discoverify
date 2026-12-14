@@ -484,6 +484,30 @@ router.post(
 );
 
 router.post(
+  '/rateTrack',
+  filterRoute((userId, body) => {
+    const t = body.track;
+    if (!t || typeof t.id !== 'string') throw new Error('track.id missing');
+    return UserController.rateTrack(userId, t, body.rating);
+  })
+);
+
+router.post(
+  '/moreLikeThis',
+  filterRoute(async (userId, body) => {
+    if (typeof body.trackId !== 'string' || !body.trackId) throw new Error('trackId missing');
+    const user = await UserController.getUser(userId);
+    const bonus = await SpotifyHelper.buildBonusPlaylist(
+      user,
+      userId,
+      body.trackId,
+      body.accessToken
+    );
+    return { bonus, ...UserController.filterState(user) };
+  })
+);
+
+router.post(
   '/updateFeatures',
   filterRoute((userId, body) => UserController.updateFeatures(userId, body.features))
 );

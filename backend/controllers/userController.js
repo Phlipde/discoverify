@@ -9,7 +9,7 @@ const logger = require('../helpers/logger');
 
 const crypto = require('crypto');
 const history = require('../helpers/historyStore');
-const { emptyTaste, DROP_BELOW } = require('../helpers/taste');
+const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 
 class UserController {
@@ -125,6 +125,10 @@ class UserController {
         skipped: (t.skipped || []).length,
       },
       archive: obj.archive,
+      bonus: obj.bonus || null,
+      ratings: Object.fromEntries(
+        Object.entries(obj.ratings || {}).map(([id, v]) => [id, v.r])
+      ),
       historyCount: history.count(obj.userId),
       extraPlaylists: (obj.extraPlaylists || []).map((e) => ({
         id: e.id,
@@ -146,6 +150,7 @@ class UserController {
     return {
       noRepeat: f.noRepeat !== false,
       learning: f.learning !== false,
+      releaseRadar: f.releaseRadar !== false,
       archive: ['daily', 'weekly', 'off'].includes(f.archive) ? f.archive : 'daily',
     };
   }
@@ -237,6 +242,25 @@ class UserController {
   static async removeExtraPlaylist(userId, id) {
     const user = await this.getUser(userId);
     user.extraPlaylists = (user.extraPlaylists || []).filter((e) => e.id !== id);
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  /** Thumbs up (1), down (-1) or removed (0) for a track. */
+  static async rateTrack(userId, track, rating) {
+    const user = await this.getUser(userId);
+    const r = [1, -1].includes(Number(rating)) ? Number(rating) : 0;
+    const ratings = { ...(user.ratings || {}) };
+    const prev = ratings[track.id] ? ratings[track.id].r : 0;
+    const artists = (track.artists || [])
+      .filter((a) => a && typeof a.id === 'string')
+      .map((a) => ({ id: a.id, name: String(a.name || '') }));
+    user.taste = applyRating(user.taste, { id: track.id, artists }, r, prev);
+    if (r === 0) delete ratings[track.id];
+    else ratings[track.id] = { r, at: Date.now(), name: String(track.name || ''), artists };
+    // keep the newest 1000
+    const entries = Object.entries(ratings).sort((a, b) => b[1].at - a[1].at).slice(0, 1000);
+    user.ratings = Object.fromEntries(entries);
     await user.save();
     return UserController.filterState(user);
   }

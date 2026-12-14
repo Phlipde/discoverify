@@ -259,6 +259,7 @@ module.exports = {
   fromLastFm,
   fromReccoBeats,
   getCandidates,
+  loadTracks,
   reccoBeatsUrl,
   spotifyIdFromHref,
 };
