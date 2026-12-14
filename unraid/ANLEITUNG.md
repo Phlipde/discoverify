@@ -4,9 +4,8 @@ Du brauchst: Unraid, Spotify Premium (Spotify verlangt das für eigene Apps), ei
 
 ## 1. Einmalig auf GitHub (2 Minuten)
 
-1. Öffne https://github.com/Phlipde/discoverify/actions und klicke auf **„I understand my workflows, go ahead and enable them“** (bei Forks sind Actions erst aus).
-2. Starte den Workflow **„Docker image“** einmal von Hand (**Run workflow**) oder warte auf den nächsten Push auf `master`. Er baut das Image und legt es unter `ghcr.io/phlipde/discoverify` ab.
-3. Wenn er fertig ist: Profil → **Packages** → `discoverify` → **Package settings** → **Change visibility** → **Public**. Sonst müsste sich Unraid erst bei GitHub anmelden.
+1. Nach dem Merge startet auf https://github.com/Phlipde/discoverify/actions automatisch der Workflow **„Docker image“**. Er baut das Image und legt es unter `ghcr.io/phlipde/discoverify` ab. (Falls dort ein Hinweis zum Aktivieren der Workflows steht: bestätigen und den Workflow per **Run workflow** starten.)
+2. Wenn er fertig ist: Profil → **Packages** → `discoverify` → **Package settings** → **Change visibility** → **Public**. Sonst müsste sich Unraid erst bei GitHub anmelden.
 
 ## 2. Spotify-App anlegen
 
