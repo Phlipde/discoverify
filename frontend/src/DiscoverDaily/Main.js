@@ -97,7 +97,7 @@ class DiscoverDaily extends Component {
           const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id, accessToken);
           const usr = getUser.user;
           const { now } = getUser;
-          if (usr) this.setState({ user: usr, now });
+          if (usr) this.setState({ user: usr, now, isAdmin: !!getUser.isAdmin });
 
           this.setState({ loading: false });
 
@@ -138,6 +138,7 @@ class DiscoverDaily extends Component {
       this.setState({
         user: usr,
         now,
+        isAdmin: !!getUser.isAdmin,
         spotifyUser,
         loading: false,
       });
@@ -254,6 +255,17 @@ class DiscoverDaily extends Component {
           >
             Filters &amp; Playlist
           </button>
+          {this.state.isAdmin ? (
+            <button
+              className="btn btn-primary spotify-button"
+              onClick={() => {
+                window.location = `${window.location.origin}/admin`;
+              }}
+              style={{ marginBottom: '2%', marginRight: '2%' }}
+            >
+              Admin
+            </button>
+          ) : null}
           <button
             className="btn btn-primary spotify-button spotify-red"
             onClick={this.unsubscribeUser}

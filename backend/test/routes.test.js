@@ -79,3 +79,27 @@ test('subscribe checks token owner and allowlist', async () => {
   assert.strictEqual(r.body.notAllowed, true);
 });
 
+
+test('admin routes: only ADMIN_USERID with its own token', async () => {
+  process.env.ADMIN_USERID = 'me';
+  await UserModel.create({ userId: encryptUserId('other'), refreshToken: 'rt-other', displayName: 'Other' });
+
+  let r = await post('/admin/users', { userId: 'other', accessToken: 'tok-other' });
+  assert.strictEqual(r.status, 403);
+  r = await post('/admin/users', { userId: 'me', accessToken: 'tok-other' });
+  assert.strictEqual(r.status, 403);
+
+  r = await post('/admin/users', { userId: 'me', accessToken: 'tok-me' });
+  assert.strictEqual(r.status, 200);
+  const ids = r.body.users.map((u) => u.spotifyId).sort();
+  assert.deepStrictEqual(ids, ['me', 'other']);
+
+  r = await post('/admin/deleteUser', { userId: 'me', accessToken: 'tok-me', target: 'me' });
+  assert.strictEqual(r.status, 500);
+  r = await post('/admin/deleteUser', { userId: 'me', accessToken: 'tok-me', target: 'other' });
+  assert.deepStrictEqual(r.body.users.map((u) => u.spotifyId), ['me']);
+
+  r = await post('/getUser', { userId: 'me', accessToken: 'tok-me' });
+  assert.strictEqual(r.body.isAdmin, true);
+  delete process.env.ADMIN_USERID;
+});
