@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>discoverify</Name>
+  <Repository>ghcr.io/phlipde/discoverify:latest</Repository>
+  <Registry>https://github.com/Phlipde/discoverify/pkgs/container/discoverify</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Phlipde/discoverify</Support>
+  <Project>https://github.com/Phlipde/discoverify</Project>
+  <Overview>Self-hosted Discoverify: a daily Spotify playlist from your listening history, with genre/artist/audiobook filters.</Overview>
+  <Category>MediaApp:Music</Category>
+  <WebUI>http://[IP]:[PORT:8081]/</WebUI>
+  <ExtraParams>--user 99:100</ExtraParams>
+  <Config Name="Web UI port" Target="8081" Default="8081" Mode="tcp" Description="Point your HTTPS reverse proxy here" Type="Port" Display="always" Required="true" Mask="false">8081</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/discoverify" Mode="rw" Description="SQLite database" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/discoverify</Config>
+  <Config Name="Spotify Client ID" Target="SPOTIFY_API_CLIENT_ID" Default="" Mode="" Description="From developer.spotify.com/dashboard" Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Spotify Client Secret" Target="SPOTIFY_API_CLIENT_SECRET" Default="" Mode="" Description="From developer.spotify.com/dashboard" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Allowed Spotify users" Target="ALLOWED_SPOTIFY_USERS" Default="" Mode="" Description="Optional: comma-separated Spotify user ids allowed to sign up" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Last.fm API key" Target="LASTFM_API_KEY" Default="" Mode="" Description="Optional fallback for recommendations (last.fm/api/account/create)" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Daily update (cron)" Target="CRON_SCHEDULE" Default="00 00 06 * * *" Mode="" Description="Seconds Minutes Hours Day Month Weekday" Type="Variable" Display="advanced" Required="false" Mask="false">00 00 06 * * *</Config>
+  <Config Name="Timezone" Target="TZ" Default="Europe/Berlin" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
+</Container>

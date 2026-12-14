@@ -1,0 +1,80 @@
+process.env.DB_PATH = ':memory:';
+process.env.SPOTIFY_API_CLIENT_SECRET = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
+process.env.ALLOWED_SPOTIFY_USERS = 'me';
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('node:http');
+
+// Spotify stub: access token "tok-<user>" belongs to <user>; refresh token
+// "rt-<user>" yields "tok-<user>".
+require.cache[require.resolve('node-fetch')] = {
+  id: 'node-fetch',
+  filename: 'node-fetch',
+  loaded: true,
+  exports: async (url, opts = {}) => {
+    const json = (b, status = 200) => ({ ok: status < 400, status, headers: { get: () => null }, json: async () => b });
+    if (url.includes('accounts.spotify.com/api/token')) {
+      const rt = new URLSearchParams(opts.body).get('refresh_token') || '';
+      return json({ access_token: rt.replace('rt-', 'tok-') });
+    }
+    if (url.endsWith('/v1/me')) {
+      const auth = (opts.headers && opts.headers.Authorization) || '';
+      const m = /tok-(\w+)/.exec(auth);
+      return m ? json({ id: m[1] }) : json({ error: { status: 401 } }, 401);
+    }
+    return json({});
+  },
+};
+
+const express = require('express');
+const UserModel = require('../models/userSchema');
+const { encryptUserId } = require('../helpers/userIdCrypto');
+const router = require('../routes/discoverDailyRoutes');
+
+let server;
+let base;
+test.before(async () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/discover-daily', router);
+  server = http.createServer(app);
+  await new Promise((r) => server.listen(0, r));
+  base = `http://127.0.0.1:${server.address().port}/api/discover-daily`;
+  await UserModel.create({ userId: encryptUserId('me'), refreshToken: 'rt-me' });
+});
+test.after(() => server.close());
+
+async function post(path, body) {
+  const res = await globalThis.fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+test('getUser needs a token for that user', async () => {
+  assert.strictEqual((await post('/getUser', { userId: 'me' })).status, 403);
+  assert.strictEqual((await post('/getUser', { userId: 'me', accessToken: 'tok-other' })).status, 403);
+  const ok = await post('/getUser', { userId: 'me', accessToken: 'tok-me' });
+  assert.strictEqual(ok.status, 200);
+  assert.strictEqual(ok.body.user.refreshToken, 'rt-me');
+});
+
+test('old public GET /getUser/:id is gone', async () => {
+  const res = await globalThis.fetch(`${base}/getUser/me`);
+  assert.notStrictEqual(res.status, 200);
+});
+
+test('admin routes are closed without valid admin', async () => {
+  assert.strictEqual((await post('/count', { userId: 'me', refreshToken: 'rt-me' })).status, 403);
+  assert.strictEqual((await post('/forceUnsubscribeUser', { target: 'me' })).status, 403);
+  assert.strictEqual((await post('/force', {})).status, 403);
+});
+
+test('subscribe checks token owner and allowlist', async () => {
+  assert.strictEqual((await post('/subscribe', { userId: 'me', refreshToken: 'rt-other' })).status, 403);
+  const r = await post('/subscribe', { userId: 'other', refreshToken: 'rt-other' });
+  assert.strictEqual(r.status, 403);
+  assert.strictEqual(r.body.notAllowed, true);
+});

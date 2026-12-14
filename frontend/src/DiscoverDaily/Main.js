@@ -5,7 +5,7 @@ import React, { Component } from 'react';
 import Row from 'react-bootstrap/Row';
 import Col from 'react-bootstrap/Col';
 import CircularProgress from '@material-ui/core/CircularProgress';
-import SpotifyHelper from '../helpers/SpotifyHelper';
+import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { images } from './images';
 import github from '../images/githubLight.png';
@@ -94,7 +94,7 @@ class DiscoverDaily extends Component {
           );
           this.setState({ spotifyUser });
 
-          const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id);
+          const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id, accessToken);
           const usr = getUser.user;
           const { now } = getUser;
           if (usr) this.setState({ user: usr, now });
@@ -121,7 +121,7 @@ class DiscoverDaily extends Component {
         refresh_token,
       } = await DiscoverDailyHelper.getRefreshToken(
         code,
-        process.env.REACT_APP_REDIRECT_URI
+        getRedirectUri()
       );
       localStorage.setItem('discoverDaily_refreshToken', refresh_token || null);
 
@@ -132,7 +132,7 @@ class DiscoverDaily extends Component {
         'discoverDaily_spotifyUser',
         JSON.stringify(spotifyUser)
       );
-      const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id);
+      const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id, access_token);
       const usr = getUser.user;
       const { now } = getUser;
       this.setState({

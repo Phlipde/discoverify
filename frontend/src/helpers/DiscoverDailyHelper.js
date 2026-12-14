@@ -128,12 +128,14 @@ class DiscoverDailyHelper {
     });
   }
 
-  static async getUser(userId) {
-    const response = await fetch(`/api/discover-daily/getUser/${userId}`, {
+  static async getUser(userId, accessToken) {
+    const response = await fetch('/api/discover-daily/getUser', {
+      method: 'POST',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
+      body: JSON.stringify({ userId, accessToken }),
     });
 
     return response.json();
