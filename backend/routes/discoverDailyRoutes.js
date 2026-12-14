@@ -208,6 +208,7 @@ router.post('/getUser', async function (req, res) {
         playlistOptions: user.playlistOptions,
       },
       now: new Date(),
+      isAdmin: isAdminId(userId),
     });
   }
 
