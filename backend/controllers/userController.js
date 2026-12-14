@@ -114,6 +114,8 @@ class UserController {
       recentlyBlocked: obj.recentlyBlocked || [],
       lastRun: obj.lastRun || null,
       playlistId: obj.playlistId || null,
+      seedSource: obj.seedSource || { type: 'top', playlistId: null },
+      discovery: typeof obj.discovery === 'number' ? obj.discovery : 50,
       features: obj.features,
       taste: {
         lastLearnedAt: t.lastLearnedAt || null,
@@ -129,6 +131,8 @@ class UserController {
         name: e.name,
         playlistId: e.playlistId || null,
         playlistOptions: e.playlistOptions,
+        seedSource: e.seedSource || { type: 'top', playlistId: null },
+        discovery: typeof e.discovery === 'number' ? e.discovery : 50,
         recentTracks: e.recentTracks || [],
         lastRun: e.lastRun || null,
       })),
@@ -233,6 +237,29 @@ class UserController {
   static async removeExtraPlaylist(userId, id) {
     const user = await this.getUser(userId);
     user.extraPlaylists = (user.extraPlaylists || []).filter((e) => e.id !== id);
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  /** Seed source and discovery slider for the main or an extra playlist. */
+  static async updateSourcing(userId, profileId, input) {
+    const user = await this.getUser(userId);
+    const target =
+      !profileId || profileId === 'main'
+        ? user
+        : (user.extraPlaylists || []).find((e) => e.id === profileId);
+    if (!target) throw new Error('Unknown playlist profile');
+    if (input.seedSource) {
+      const src = input.seedSource;
+      target.seedSource =
+        src.type === 'playlist' && typeof src.playlistId === 'string' && src.playlistId
+          ? { type: 'playlist', playlistId: src.playlistId }
+          : { type: 'top', playlistId: null };
+    }
+    if (input.discovery !== undefined) {
+      const d = Math.round(Number(input.discovery));
+      target.discovery = Number.isNaN(d) ? 50 : Math.max(0, Math.min(100, d));
+    }
     await user.save();
     return UserController.filterState(user);
   }

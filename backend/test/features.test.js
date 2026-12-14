@@ -31,6 +31,11 @@ const fetchStub = (url, opts = {}) => {
   if (url.includes('/v1/me/playlists') && opts.method === 'POST') return respond({ id: 'newpl' });
   if (url.match(/\/v1\/playlists\/arch$/)) return respond({ id: 'arch', owner: { id: 'me' } });
   if (url.includes('/v1/playlists/arch/items')) return respond({ snapshot_id: 's' });
+  if (url.includes('/v1/me/top/artists')) return respond({ items: [{ id: 'A' }] });
+  if (url.includes('/v1/me/top/tracks')) return respond({ items: [{ artists: [{ id: 'B' }] }] });
+  if (url.includes('/v1/playlists/seedpl/items')) {
+    return respond({ items: [{ item: { id: 's1', type: 'track' } }, { item: { id: 'ep', type: 'episode' } }, { track: { id: 's2' } }] });
+  }
   return respond({});
 };
 require.cache[require.resolve('node-fetch')] = { id: 'node-fetch', filename: 'node-fetch', loaded: true, exports: fetchStub };
@@ -212,4 +217,68 @@ test('playlist info strips HTML and reads the new items field', () => {
     owner: 'Philipp', public: false, collaborative: true,
     description: 'Hi there & you', url: 'https://open.spotify.com/playlist/p',
   });
+});
+
+const { summarize } = require('../helpers/stats');
+
+test('discovery slider: high keeps known artists out, low puts them first', async () => {
+  const user = await UserModel.create({ userId: 'u-disc', refreshToken: 'r' });
+  const pool = ['A', 'B', 'C', 'D'].map((a) => ({ id: a.toLowerCase(), artists: [{ id: a }] }));
+  const many = [...pool, ...Array.from({ length: 10 }, (_, i) => ({ id: `n${i}`, artists: [{ id: `N${i}` }] }))];
+  const high = await SpotifyHelper.applyDiscovery(user, many, 90, 't');
+  assert.ok(high.pool.every((t) => !['a', 'b'].includes(t.id)));
+  assert.deepStrictEqual(high.dropped.map((d) => d.track.id).sort(), ['a', 'b']);
+  const highFew = await SpotifyHelper.applyDiscovery(user, pool, 90, 't');
+  assert.deepStrictEqual(highFew.pool.map((t) => t.id), ['c', 'd', 'a', 'b']);
+  const low = await SpotifyHelper.applyDiscovery(user, pool, 10, 't');
+  assert.deepStrictEqual(low.pool.map((t) => t.id), ['a', 'b', 'c', 'd']);
+  const mid = await SpotifyHelper.applyDiscovery(user, pool, 50, 't');
+  assert.deepStrictEqual(mid.pool, pool);
+});
+
+test('seeds can come from a playlist (tracks only)', async () => {
+  const user = await UserModel.create({ userId: 'u-seedpl', refreshToken: 'r', features: { learning: false } });
+  const seeds = await SpotifyHelper.seedsFor(user, user.playlistOptions, 't', {
+    seedSource: { type: 'playlist', playlistId: 'seedpl' },
+  });
+  assert.deepStrictEqual(seeds.tracks.sort(), ['s1', 's2']);
+  assert.deepStrictEqual(seeds.artists, []);
+});
+
+test('seed source and discovery are sanitized', async () => {
+  const { encryptUserId } = require('../helpers/userIdCrypto');
+  await UserModel.create({ userId: encryptUserId('me-src'), refreshToken: 'r' });
+  let st = await UserController.updateSourcing('me-src', 'main', { seedSource: { type: 'playlist', playlistId: 'p9' }, discovery: 250 });
+  assert.deepStrictEqual(st.seedSource, { type: 'playlist', playlistId: 'p9' });
+  assert.strictEqual(st.discovery, 100);
+  st = await UserController.updateSourcing('me-src', 'main', { seedSource: { type: 'weird' } });
+  assert.deepStrictEqual(st.seedSource, { type: 'top', playlistId: null });
+});
+
+test('stats: like rates per week, artist and genre', () => {
+  const now = new Date('2026-12-14T12:00:00').getTime();
+  const rows = [
+    { id: '1', profile: 'main', suggestedAt: now - 1000, artists: [{ id: 'A', name: 'Ann' }] },
+    { id: '2', profile: 'main', suggestedAt: now - 2000, artists: [{ id: 'A', name: 'Ann' }] },
+    { id: '3', profile: 'e1', suggestedAt: now - 3000, artists: [{ id: 'B', name: 'Bob' }] },
+    { id: '4', profile: 'main', suggestedAt: now - 9 * 86400e3, artists: [{ id: 'B', name: 'Bob' }] },
+  ];
+  const s = summarize({
+    rows,
+    liked: [true, false, true, false],
+    genresByArtist: new Map([['A', ['indie']], ['B', ['indie', 'rock']]]),
+    profiles: { main: 'Discover Daily', e1: 'Chill' },
+    taste: { artistScores: { A: 3, B: -4 } },
+    total: 4,
+    now,
+  });
+  assert.strictEqual(s.liked, 2);
+  assert.strictEqual(s.likeRate, 50);
+  assert.strictEqual(s.weeks[s.weeks.length - 1].suggested, 3);
+  assert.strictEqual(s.weeks[s.weeks.length - 1].liked, 2);
+  assert.deepStrictEqual(s.profiles.find((p) => p.key === 'e1'), { key: 'e1', name: 'Chill', suggested: 1, liked: 1, rate: 100 });
+  assert.deepStrictEqual(s.bestGenres.map((g) => [g.genre, g.rate]), [['indie', 50]]);
+  assert.strictEqual(s.topArtists[0].name, 'Ann');
+  assert.strictEqual(s.learning.favourites[0].name, 'Ann');
+  assert.strictEqual(s.learning.avoided[0].name, 'Bob');
 });

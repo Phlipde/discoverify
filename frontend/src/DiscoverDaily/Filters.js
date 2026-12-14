@@ -6,6 +6,7 @@ import Slider from '@material-ui/core/Slider';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
 import SliderInfo from '../components/SliderInfo';
+import SourcingEditor from '../components/SourcingEditor';
 import SLIDER_INFO, { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
 
 import './discoverDaily.scss';
@@ -42,7 +43,7 @@ const PRESET_LABELS = {
   focus: 'Focus (calm, instrumental)',
 };
 
-function ExtraPlaylistEditor({ extra, playlists, usedBy, busy, onSave, onPick, onRemove }) {
+function ExtraPlaylistEditor({ extra, playlists, usedBy, busy, onSave, onPick, onRemove, onSaveSourcing }) {
   const [name, setName] = useState(extra.name);
   const [opts, setOpts] = useState(extra.playlistOptions);
   const dirty =
@@ -70,6 +71,17 @@ function ExtraPlaylistEditor({ extra, playlists, usedBy, busy, onSave, onPick, o
           ? `Last update: ${new Date(last.at).toLocaleString()}, ${last.count} songs (${last.fresh} new).`
           : 'Not filled yet; this happens on the next update.'}
       </p>
+      <details style={{ marginBottom: 6 }}>
+        <summary style={{ cursor: 'pointer', color: '#1db954' }}>Seeds &amp; discovery</summary>
+        <SourcingEditor
+          key={JSON.stringify([extra.seedSource, extra.discovery])}
+          source={extra.seedSource}
+          discovery={extra.discovery}
+          playlists={playlists}
+          busy={busy}
+          onSave={onSaveSourcing}
+        />
+      </details>
       <details>
         <summary style={{ cursor: 'pointer', color: '#1db954' }}>Sound settings</summary>
         <p style={small}>{RANGE_HINT}</p>
@@ -280,6 +292,18 @@ export default function DiscoverDailyFilters() {
     }, 'Removed.');
   };
 
+  const saveSourcing = (profileId, changes) =>
+    run(async () => {
+      apply(
+        await DiscoverDailyHelper.updateSourcing(
+          user.userId,
+          user.refreshToken,
+          profileId,
+          changes
+        )
+      );
+    }, 'Saved. Applies from the next update.');
+
   const updateNow = () =>
     run(async () => {
       const res = await DiscoverDailyHelper.updateNow(user.userId, user.refreshToken);
@@ -296,8 +320,8 @@ export default function DiscoverDailyFilters() {
   const usedByExcept = (profileId) => {
     const map = {};
     if (playlistId && profileId !== 'main') map[playlistId] = 'Discover Daily';
-    if (state.archive && state.archive.playlistId) map[state.archive.playlistId] = 'Archive';
-    else if (archivePlaylistId) map[archivePlaylistId] = 'Archive';
+    const arch = (state.archive && state.archive.playlistId) || archivePlaylistId;
+    if (arch && profileId !== 'archive') map[arch] = 'Archive';
     (state.extraPlaylists || []).forEach((e) => {
       if (e.playlistId && e.id !== profileId) map[e.playlistId] = e.name;
     });
@@ -327,6 +351,15 @@ export default function DiscoverDailyFilters() {
           style={{ marginBottom: 16 }}
         >
           Back
+        </button>{' '}
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = `${window.location.origin}/stats`;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Stats
         </button>
         {message ? <p style={{ color: '#1db954' }}>{message}</p> : null}
 
@@ -344,6 +377,19 @@ export default function DiscoverDailyFilters() {
             disabled={busy}
             usedBy={usedByExcept('main')}
           />
+          <details style={{ marginTop: 10 }}>
+            <summary style={{ cursor: 'pointer', color: '#1db954' }}>
+              Seeds &amp; discovery
+            </summary>
+            <SourcingEditor
+              key={JSON.stringify([state.seedSource, state.discovery])}
+              source={state.seedSource}
+              discovery={state.discovery}
+              playlists={playlists}
+              busy={busy}
+              onSave={(changes) => saveSourcing('main', changes)}
+            />
+          </details>
           <div style={{ marginTop: 12 }}>
             <button
               className="btn btn-primary spotify-button"
@@ -409,10 +455,21 @@ export default function DiscoverDailyFilters() {
               <option value="off">off</option>
             </select>
           </label>
+          <div style={{ margin: '6px 0' }}>
+            <PlaylistPicker
+              playlists={playlists}
+              value={(state.archive && state.archive.playlistId) || null}
+              onChange={(id) => choosePlaylist(id, 'archive')}
+              disabled={busy || features.archive === 'off'}
+              usedBy={usedByExcept('archive')}
+              newLabel={'Create a new "Discover Daily Archiv" playlist'}
+              appends
+            />
+          </div>
           <p style={{ ...small, marginLeft: 0 }}>
             Collects the songs of your Discover Daily playlist in a separate
-            &quot;Discover Daily Archiv&quot; playlist, so nothing is lost when
-            the daily playlist is replaced.
+            playlist, so nothing is lost when the daily playlist is replaced.
+            Songs are only added, never removed.
             {state.archive && state.archive.playlistId ? (
               <>
                 {' '}
@@ -452,6 +509,7 @@ export default function DiscoverDailyFilters() {
               onSave={(changes) => saveExtra(e.id, changes)}
               onPick={(id) => choosePlaylist(id, e.id)}
               onRemove={() => removeExtra(e)}
+              onSaveSourcing={(changes) => saveSourcing(e.id, changes)}
             />
           ))}
           {extras.length < (state.maxExtraPlaylists || 5) ? (

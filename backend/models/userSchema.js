@@ -36,6 +36,10 @@ const defaults = () => ({
   recentTracks: [],
   recentlyBlocked: [],
   lastRun: null,
+  // where the seeds come from: { type: 'top' | 'playlist', playlistId }
+  seedSource: { type: 'top', playlistId: null },
+  // 0 = artists you know, 100 = only new artists
+  discovery: 50,
   features: {
     // never suggest a track twice
     noRepeat: true,

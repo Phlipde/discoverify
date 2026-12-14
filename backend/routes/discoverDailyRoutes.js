@@ -6,6 +6,7 @@ const SpotifyHelper = require('../helpers/spotifyHelper');
 const { decryptUserId } = require('../helpers/userIdCrypto');
 const logger = require('../helpers/logger');
 const { notify, channels } = require('../helpers/notifier');
+const { buildStats } = require('../helpers/stats');
 
 const router = express.Router();
 const app = express();
@@ -422,10 +423,15 @@ router.post(
     const { playlistId, accessToken, profileId } = body;
     const user = await UserController.getUser(userId);
     const profile = profileId && profileId !== 'main' ? String(profileId) : 'main';
+    if (profile === 'archive') {
+      user.archive = { ...(user.archive || {}) };
+    }
     const target =
       profile === 'main'
         ? user
-        : (user.extraPlaylists || []).find((e) => e.id === profile);
+        : profile === 'archive'
+          ? user.archive
+          : (user.extraPlaylists || []).find((e) => e.id === profile);
     if (!target) throw new Error('Unknown playlist profile');
 
     if (playlistId) {
@@ -449,6 +455,32 @@ router.post(
 );
 
 // ---- Extras: features, more playlists, manual run ----
+
+router.post(
+  '/updateSourcing',
+  filterRoute(async (userId, body) => {
+    const src = body.seedSource;
+    if (src && src.type === 'playlist' && src.playlistId) {
+      // must be readable by this user (own or followed)
+      const ok = await SpotifyHelper.getPlaylistItemIds(String(src.playlistId), body.accessToken)
+        .then((ids) => ids.length > 0)
+        .catch(() => false);
+      if (!ok) throw new Error('That playlist is empty or not readable');
+    }
+    return UserController.updateSourcing(userId, body.profileId, {
+      seedSource: src,
+      discovery: body.discovery,
+    });
+  })
+);
+
+router.post(
+  '/stats',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    return { stats: await buildStats(user, body.accessToken) };
+  })
+);
 
 router.post(
   '/updateFeatures',

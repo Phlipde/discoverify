@@ -33,6 +33,12 @@ const SLIDER_INFO = {
     low: 'Unknown, niche tracks',
     high: 'Hits and well-known tracks',
   },
+  discovery: {
+    title: 'Discovery',
+    what: 'How new the artists should be. "Artists you know" means your top artists and the artists of your top tracks.',
+    low: 'Artists you already know come first',
+    high: 'Only artists you don\'t know yet',
+  },
   valence: {
     title: 'Mood',
     what: 'The musical mood of the track.',
