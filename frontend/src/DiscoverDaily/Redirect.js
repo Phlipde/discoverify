@@ -6,7 +6,6 @@ import Row from 'react-bootstrap/Row';
 import Col from 'react-bootstrap/Col';
 import { images } from './images';
 import github from '../images/githubLight.png';
-import patreon from '../images/patreon.png';
 
 class DiscoverDailyRedirect extends Component {
   // eslint-disable-next-line camelcase
@@ -90,18 +89,6 @@ class DiscoverDailyRedirect extends Component {
             <img
               src={github}
               alt="github"
-              width="5%"
-              style={{ margin: '10px' }}
-            />
-          </a>
-          <a
-            href="https://www.patreon.com/discoverify"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <img
-              src={patreon}
-              alt="patreon"
               width="5%"
               style={{ margin: '10px' }}
             />

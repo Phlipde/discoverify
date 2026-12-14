@@ -16,3 +16,47 @@ You can tweak your playlist&apos;s settings to get the exact type of recommendat
 - \#3 Product of the day with 400+ upvotes
 - 4000+ signed up users
 - Featured in more than 3 articles
+
+---
+
+## Self-hosted fork notes
+
+This fork is meant to run privately for one person. Changes from upstream:
+
+- **No payments.** Stripe and Patreon are removed; signing up creates your playlist directly.
+- **SQLite instead of MongoDB.** Data lives in one file (`DB_PATH`, default `backend/data/discoverify.db`). Uses Node's built-in `node:sqlite`, so **Node 22.13 or newer** is required and nothing native has to be compiled.
+- **Pick your playlist.** On *Filters & Playlist* you can choose one of your own playlists instead of letting the app create "Discover Daily". The chosen playlist is fully replaced on every update.
+- **Filters** (also on *Filters & Playlist*):
+  - Blocked artists (one-click "block" from the last playlist).
+  - Blocked genre keywords, matched against the artists' Spotify genres, accent-insensitive (defaults: hörspiel, hörbuch, kinderhörspiel, audiobook, audio drama, spoken word, lesung).
+  - Audiobook patterns: track titles like "Kapitel 12", "Chapter 4", "Folge 7", "Teil 3 -" and album names with Hörbuch / Hörspiel / ungekürzt / unabridged / Lesung.
+  - Optional max track length.
+  - AI-generated music, best effort: an experimental Deezer label check (run `yarn probe:deezer <ISRC>` to see what Deezer's API returns) and an optional heuristic that flags artists with no genres and many releases in the last 12 months.
+
+### Run it
+
+```
+cd backend && cp .env.example .env   # fill in the Spotify values
+yarn install && yarn test
+yarn start        # web + API on PORT
+yarn startCron    # daily playlist job
+cd ../frontend && cp .env.example .env && yarn install && yarn build && mv build deployedBuild
+```
+
+Building the frontend on Node 17+ needs `NODE_OPTIONS=--openssl-legacy-provider` (old react-scripts).
+
+Spotify only accepts HTTPS or `http://127.0.0.1` redirect URIs, so put the app behind an HTTPS reverse proxy and register `https://<your-domain>/redirect` in the Spotify dashboard.
+
+### Unraid (Docker)
+
+1. Copy the repo to the server, e.g. `/mnt/user/appdata/discoverify-src`.
+2. `cp .env.docker.example .env` and fill it in. In the Spotify dashboard, register `<PUBLIC_URL>/redirect` as redirect URI.
+3. With the *Docker Compose Manager* plugin: add a stack for that folder and run *Compose Up* (or `docker compose up -d --build` in a shell). The database ends up in `/mnt/user/appdata/discoverify`.
+4. Point your HTTPS reverse proxy (Nginx Proxy Manager, SWAG, ...) at port 8081. It only has to resolve in your LAN or over WireGuard.
+5. Open `PUBLIC_URL`, log in with Spotify, set up the playlist.
+
+The container runs the web UI, the API and the daily job in one process. After `git pull`, run *Compose Up* again to rebuild.
+
+### Where recommendations come from
+
+Spotify shut off `/v1/recommendations` (and related artists) for new apps in Nov 2024. Candidates now come from [ReccoBeats](https://reccobeats.com) (no key, takes Spotify IDs and the same feature targets as the old playlist options). If it returns too little and `LASTFM_API_KEY` is set, Last.fm `track.getSimilar` fills up, matched back to Spotify via search. Artist seeds are turned into a track by that artist via Spotify search.

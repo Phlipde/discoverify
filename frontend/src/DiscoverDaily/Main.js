@@ -9,7 +9,6 @@ import SpotifyHelper from '../helpers/SpotifyHelper';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { images } from './images';
 import github from '../images/githubLight.png';
-import patreon from '../images/patreon.png';
 
 import './discoverDaily.scss';
 
@@ -190,14 +189,6 @@ class DiscoverDaily extends Component {
     window.location = `${window.location.origin}/options`;
   }
 
-  // eslint-disable-next-line class-methods-use-this
-  sendToStripePaymentPortal() {
-    window.open(
-      'https://billing.stripe.com/p/login/dR6aI7esz6VD6pG6oo',
-      '_blank'
-    );
-  }
-
   async unsubscribeUser() {
     this.setState({ submitting: true });
     try {
@@ -255,20 +246,21 @@ class DiscoverDaily extends Component {
             Playlist Options
           </button>
           <button
+            className="btn btn-primary spotify-button"
+            onClick={() => {
+              window.location = `${window.location.origin}/filters`;
+            }}
+            style={{ marginBottom: '2%', marginRight: '2%' }}
+          >
+            Filters &amp; Playlist
+          </button>
+          <button
             className="btn btn-primary spotify-button spotify-red"
             onClick={this.unsubscribeUser}
             disabled={this.state.submitting}
             style={{ marginBottom: '2%', marginRight: '2%' }}
           >
             Unsubscribe
-          </button>
-          <button
-            className="btn btn-primary spotify-button stripe-blurple"
-            onClick={this.sendToStripePaymentPortal}
-            disabled={this.state.submitting}
-            style={{ marginBottom: '2%' }}
-          >
-            Manage Payments
           </button>
           {this.state.submitting ? (
             <CircularProgress
@@ -340,18 +332,6 @@ class DiscoverDaily extends Component {
             <img
               src={github}
               alt="github"
-              width="5%"
-              style={{ margin: '10px' }}
-            />
-          </a>
-          <a
-            href="https://www.patreon.com/discoverify"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <img
-              src={patreon}
-              alt="patreon"
               width="5%"
               style={{ margin: '10px' }}
             />

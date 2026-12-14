@@ -1,25 +1,44 @@
-const mongoose = require('mongoose');
+const { makeModel } = require('../helpers/db');
+const { DEFAULT_BLOCKED_GENRES } = require('../helpers/trackFilter');
 
-const { Schema } = mongoose;
-
-const userSchema = new Schema({
-  userId: { type: String, required: true, unique: true },
-  refreshToken: { type: String, required: true, unique: true },
-  playlistId: { type: String },
-  lastUpdated: { type: Date },
+// Fields: userId (encrypted Spotify user id), refreshToken, playlistId,
+// lastUpdated, playlistOptions, filters, flaggedArtists, recentTracks,
+// recentlyBlocked.
+const defaults = () => ({
   playlistOptions: {
-    seeds: { type: [String], default: ['ST', 'ST', 'MT', 'MT', 'MT'] },
-    acousticness: { type: [Number, Number], default: [10, 90] },
-    danceability: { type: [Number, Number], default: [10, 90] },
-    energy: { type: [Number, Number], default: [10, 90] },
-    instrumentalness: { type: [Number, Number], default: [10, 90] },
-    popularity: { type: [Number, Number], default: [50, 100] },
-    valence: { type: [Number, Number], default: [10, 90] },
+    seeds: ['ST', 'ST', 'MT', 'MT', 'MT'],
+    acousticness: [10, 90],
+    danceability: [10, 90],
+    energy: [10, 90],
+    instrumentalness: [10, 90],
+    popularity: [50, 100],
+    valence: [10, 90],
   },
-  stripeId: { type: String, required: false },
-  grandmothered: { type: Boolean, default: false },
+  filters: {
+    // [{ id, name }]
+    blockedArtists: [],
+    blockedGenres: [...DEFAULT_BLOCKED_GENRES],
+    blockAudiobookPatterns: true,
+    // 0 = no limit
+    maxDurationMinutes: 0,
+    ai: {
+      useDeezer: false,
+      heuristics: false,
+      // 'flag' = only list the artist for review, 'block' = also keep it out
+      heuristicAction: 'flag',
+      heuristicReleaseThreshold: 12,
+    },
+  },
+  // Artists the AI heuristic thinks are suspicious: [{ id, name, reason, flaggedAt }]
+  flaggedArtists: [],
+  // What went into the last playlist, and what the filters kept out
+  recentTracks: [],
+  recentlyBlocked: [],
 });
 
-const userModel = mongoose.model('users', userSchema, 'users');
-
-module.exports = userModel;
+module.exports = makeModel({
+  table: 'users',
+  keyField: 'userId',
+  defaults,
+  dateFields: ['lastUpdated', 'flaggedAt'],
+});

@@ -57,10 +57,6 @@ router.post('/migration', async function (req, res) {
     //   { mode: CryptoJS.mode.ECB }
     // ).toString();
 
-    // Migration #2
-    users[i].stripeId = null;
-    users[i].grandmothered = true;
-
     await users[i].save();
   }
 
@@ -180,8 +176,6 @@ router.get('/getUser/:userId', async function (req, res) {
         lastUpdated: user.lastUpdated,
         refreshToken: user.refreshToken,
         playlistOptions: user.playlistOptions,
-        stripeId: user.stripeId,
-        grandmothered: user.grandmothered,
       },
       now: new Date(),
     });
@@ -271,6 +265,102 @@ router.post('/updatePlaylistOptions', async function (req, res) {
   return res.send({ user: returnUser });
 });
 
+// ---- Filters (blocklist + AI filter) ----
+
+function filterRoute(handler) {
+  return async function (req, res) {
+    const { userId, accessToken } = req.body;
+    try {
+      if (!(await validate(userId, accessToken))) {
+        return res.status(403).send({ success: false });
+      }
+      if (!(await UserController.getUser(userId))) {
+        return res.status(404).send({ success: false });
+      }
+      const state = await handler(userId, req.body);
+      return res.send({ success: true, ...state });
+    } catch (err) {
+      logger.error(
+        { event: 'filter_route_error', userId, err: err.message },
+        'Filter route failed'
+      );
+      return res.status(500).send({ success: false });
+    }
+  };
+}
+
+router.post(
+  '/filters',
+  filterRoute(async (userId) =>
+    UserController.filterState(await UserController.getUser(userId))
+  )
+);
+
+router.post(
+  '/updateFilters',
+  filterRoute((userId, body) =>
+    UserController.updateFilters(userId, body.filters)
+  )
+);
+
+router.post(
+  '/blockArtist',
+  filterRoute((userId, body) => {
+    if (!body.artist || typeof body.artist.id !== 'string') {
+      throw new Error('artist.id missing');
+    }
+    return UserController.blockArtist(userId, body.artist);
+  })
+);
+
+router.post(
+  '/unblockArtist',
+  filterRoute((userId, body) =>
+    UserController.unblockArtist(userId, String(body.artistId))
+  )
+);
+
+router.post(
+  '/dismissFlag',
+  filterRoute((userId, body) =>
+    UserController.dismissFlag(userId, String(body.artistId))
+  )
+);
+
+// ---- Choose which playlist Discover Daily writes to ----
+
+router.post(
+  '/playlists',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    const playlists = await SpotifyHelper.getOwnPlaylists(
+      userId,
+      body.accessToken
+    );
+    return { playlistId: user.playlistId || null, playlists };
+  })
+);
+
+router.post(
+  '/setPlaylist',
+  filterRoute(async (userId, body) => {
+    const { playlistId, accessToken } = body;
+    if (playlistId) {
+      const playlist = await SpotifyHelper.getPlaylist(
+        userId,
+        String(playlistId),
+        accessToken
+      );
+      if (!playlist) throw new Error('Playlist not found or not yours');
+    }
+    const user = await UserController.getUser(userId);
+    // null = let the next run create a fresh "Discover Daily" playlist
+    user.playlistId = playlistId ? String(playlistId) : undefined;
+    await user.save();
+    return { playlistId: user.playlistId || null };
+  })
+);
+
 router.post('/refreshToken', async function (req, res) {
   const { code, redirectUri } = req.body;
   // eslint-disable-next-line camelcase
@@ -289,7 +379,7 @@ router.post('/accessToken', async function (req, res) {
   } catch (e) {
     if (e.deleteUser) {
       // Return deletedUser: true so frontend clears local storage & redirects to Spotify,
-      // but DO NOT call UserController.deleteUser() so their settings/Stripe stay intact.
+      // but DO NOT call UserController.deleteUser() so their settings stay intact.
       return res.status(401).send({ deletedUser: true });
     }
     return res.status(500).send({ error: e.message });
