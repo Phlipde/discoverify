@@ -31,6 +31,14 @@ const fetchStub = (url, opts = {}) => {
   if (url.includes('/v1/me/playlists') && opts.method === 'POST') return respond({ id: 'newpl' });
   if (url.match(/\/v1\/playlists\/arch$/)) return respond({ id: 'arch', owner: { id: 'me' } });
   if (url.includes('/v1/playlists/arch/items')) return respond({ snapshot_id: 's' });
+  if (url.includes('/v1/artists/FAV/albums')) {
+    return respond({ items: [
+      { id: 'newal', release_date: new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10) },
+      { id: 'oldal', release_date: '2019-05-01' },
+      { id: 'yearonly', release_date: '2026' },
+    ] });
+  }
+  if (url.includes('/v1/albums/newal/tracks')) return respond({ items: [{ id: 'd1' }] });
   if (url.includes('/v1/me/top/artists')) return respond({ items: [{ id: 'A' }] });
   if (url.includes('/v1/me/top/tracks')) return respond({ items: [{ artists: [{ id: 'B' }] }] });
   if (url.includes('/v1/playlists/seedpl/items')) {
@@ -200,7 +208,7 @@ test('add, edit and remove an extra playlist', async () => {
 test('feature settings are sanitized', () => {
   assert.deepStrictEqual(
     UserController.sanitizeFeatures({ noRepeat: false, archive: 'hourly' }, {}),
-    { noRepeat: false, learning: true, archive: 'daily' }
+    { noRepeat: false, learning: true, releaseRadar: true, archive: 'daily' }
   );
 });
 
@@ -281,4 +289,67 @@ test('stats: like rates per week, artist and genre', () => {
   assert.strictEqual(s.topArtists[0].name, 'Ann');
   assert.strictEqual(s.learning.favourites[0].name, 'Ann');
   assert.strictEqual(s.learning.avoided[0].name, 'Bob');
+});
+
+const { radarTrackIds, releasedAt } = require('../helpers/releaseRadar');
+
+test('ratings move artist scores and can be undone', () => {
+  const track = { id: 't1', artists: [{ id: 'A' }] };
+  let t = taste.applyRating(null, track, 1, 0);
+  assert.strictEqual(t.artistScores.A, 3);
+  assert.deepStrictEqual(t.likedSeeds, ['t1']);
+  t = taste.applyRating(t, track, -1, 1);
+  assert.strictEqual(t.artistScores.A, -3);
+  assert.deepStrictEqual(t.likedSeeds, []);
+  assert.deepStrictEqual(t.skipped, ['t1']);
+  t = taste.applyRating(t, track, 0, -1);
+  assert.strictEqual(t.artistScores.A, 0);
+  assert.deepStrictEqual(t.skipped, []);
+});
+
+test('thumbs down keeps a track out for good', async () => {
+  const user = await UserModel.create({
+    userId: 'u-thumb', refreshToken: 'r', features: { noRepeat: false, releaseRadar: false },
+    ratings: { a1: { r: -1, at: 1 } },
+  });
+  recIds = ['a1', 'b1'];
+  const uris = await SpotifyHelper.getTracks(user, 'me', new Set(), seeds, 't');
+  assert.deepStrictEqual(uris, ['spotify:track:b1']);
+  assert.ok(user.recentlyBlocked.some((b) => b.id === 'a1' && /thumbs down/.test(b.reason)));
+});
+
+test('release radar: only recent releases of liked artists', async () => {
+  assert.strictEqual(releasedAt({ release_date: '2026' }), null);
+  const ids = await radarTrackIds({ artistScores: { FAV: 5, NOPE: -2 } }, 't');
+  assert.deepStrictEqual(ids, ['d1']);
+});
+
+test('release radar tracks go first in the main playlist', async () => {
+  const user = await UserModel.create({ userId: 'u-radar', refreshToken: 'r', taste: { artistScores: { FAV: 5 } } });
+  recIds = ['a1', 'b1'];
+  const uris = await SpotifyHelper.getTracks(user, 'me', new Set(), seeds, 't');
+  assert.strictEqual(uris[0], 'spotify:track:d1');
+});
+
+test('rateTrack sanitizes input', async () => {
+  const { encryptUserId } = require('../helpers/userIdCrypto');
+  await UserModel.create({ userId: encryptUserId('me-rate'), refreshToken: 'r' });
+  let st = await UserController.rateTrack('me-rate', { id: 'x1', name: 'X', artists: [{ id: 'A', name: 'Ann' }, { bad: 1 }] }, 5);
+  assert.deepStrictEqual(st.ratings, {});
+  st = await UserController.rateTrack('me-rate', { id: 'x1', name: 'X', artists: [{ id: 'A', name: 'Ann' }] }, 1);
+  assert.deepStrictEqual(st.ratings, { x1: 1 });
+  st = await UserController.rateTrack('me-rate', { id: 'x1', artists: [{ id: 'A' }] }, 0);
+  assert.deepStrictEqual(st.ratings, {});
+});
+
+test('more like this fills the bonus playlist starting with the picked song', async () => {
+  const user = await UserModel.create({ userId: 'u-bonus', refreshToken: 'r', bonus: { playlistId: null } });
+  recIds = ['b1', 'c1'];
+  calls.length = 0;
+  const bonus = await SpotifyHelper.buildBonusPlaylist(user, 'me', 'a1', 't');
+  assert.strictEqual(bonus.playlistId, 'newpl');
+  assert.strictEqual(bonus.seed.name, 'A');
+  const put = calls.find((c) => c.url.endsWith('/v1/playlists/newpl/items') && c.opts.method === 'PUT');
+  assert.strictEqual(JSON.parse(put.opts.body).uris[0], 'spotify:track:a1');
+  assert.strictEqual(history.since('u-bonus', 'bonus', 0).length, 2);
 });

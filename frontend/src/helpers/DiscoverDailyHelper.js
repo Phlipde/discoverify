@@ -169,6 +169,19 @@ class DiscoverDailyHelper {
     });
   }
 
+  static rateTrack(userId, refreshToken, track, rating) {
+    return DiscoverDailyHelper.authedPost('rateTrack', userId, refreshToken, {
+      track,
+      rating,
+    });
+  }
+
+  static moreLikeThis(userId, refreshToken, trackId) {
+    return DiscoverDailyHelper.authedPost('moreLikeThis', userId, refreshToken, {
+      trackId,
+    });
+  }
+
   static getStats(userId, refreshToken) {
     return DiscoverDailyHelper.authedPost('stats', userId, refreshToken);
   }

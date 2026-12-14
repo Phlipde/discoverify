@@ -5,7 +5,8 @@ const fs = require('fs');
 
 const UserController = require('../controllers/userController');
 const { filterTracks, trackSummary } = require('./playlistFilter');
-const { getCandidates } = require('./recommendations');
+const { getCandidates, loadTracks } = require('./recommendations');
+const { radarTrackIds } = require('./releaseRadar');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 const history = require('./historyStore');
@@ -310,6 +311,19 @@ class SpotifyHelper {
     pool = disc.pool;
     blocked.push(...disc.dropped);
 
+    // thumbs down in the app: never again
+    const ratings = user.ratings || {};
+    const disliked = (t) => ratings[t.id] && ratings[t.id].r === -1;
+    pool.filter(disliked).forEach((t) => blocked.push({ track: t, reason: 'you gave it a thumbs down' }));
+    pool = pool.filter((t) => !disliked(t));
+
+    if (profileKey === MAIN_PROFILE && learning && features.releaseRadar !== false && !dryRun) {
+      const radar = await this.releaseRadarTracks(user, accessToken);
+      const fresh = radar.filter((t) => !taken.has(t.id) && !disliked(t));
+      const ids = new Set(fresh.map((t) => t.id));
+      pool = [...fresh, ...pool.filter((t) => !ids.has(t.id))];
+    }
+
     const summaries = new Map(pool.map((t) => [t.uri, trackSummary(t)]));
     const trackIds = pool.map((t) => t.id);
     const liked =
@@ -566,6 +580,70 @@ class SpotifyHelper {
       },
       body: fs.createReadStream(encodedImage),
     });
+  }
+
+  /** New releases from artists you like, filtered like any other candidate. */
+  static async releaseRadarTracks(user, accessToken) {
+    try {
+      const ids = await radarTrackIds(user.taste, accessToken);
+      if (!ids.length) return [];
+      const tracks = await loadTracks(ids, accessToken);
+      const { kept } = await filterTracks(user, tracks, accessToken);
+      logger.info({ event: 'release_radar', found: ids.length, kept: kept.length }, 'Release radar');
+      return kept;
+    } catch (e) {
+      logger.warn({ event: 'release_radar_failed', err: e.message }, 'Release radar failed');
+      return [];
+    }
+  }
+
+  /**
+   * "More like this": fills the bonus playlist with songs around one track,
+   * right away. Uses your filters, learning and thumbs, prefers songs you
+   * haven't been suggested yet.
+   */
+  static async buildBonusPlaylist(user, userId, trackId, accessToken) {
+    const seedTrack = (await loadTracks([trackId], accessToken))[0];
+    if (!seedTrack) throw new Error('Song not found');
+    const negativeSeeds = taste.pickRandom((user.taste && user.taste.skipped) || [], 5);
+    const candidates = await getCandidates(
+      user.playlistOptions,
+      { tracks: [trackId], artists: [] },
+      accessToken,
+      { negativeSeeds }
+    );
+    const { kept } = await filterTracks(user, candidates, accessToken);
+    const ratings = user.ratings || {};
+    let pool = taste.rank(kept, user.taste).kept.filter(
+      (t) => !(ratings[t.id] && ratings[t.id].r === -1)
+    );
+    const seen = history.seenBefore(user.userId, pool.map((t) => t.id));
+    pool = [...pool.filter((t) => !seen.has(t.id)), ...pool.filter((t) => seen.has(t.id))];
+    const chosen = [seedTrack, ...pool.filter((t) => t.id !== trackId)].slice(0, 30);
+
+    user.bonus = { ...(user.bonus || {}) };
+    let playlist = await this.getPlaylist(userId, user.bonus.playlistId, accessToken);
+    if (!playlist) {
+      playlist = await this.createNamedPlaylist(
+        'Discover Daily Bonus',
+        'Songs around one track you picked in Discoverify.',
+        accessToken
+      );
+      user.bonus.playlistId = playlist.id;
+    }
+    await this.updatePlaylistTracks(playlist.id, chosen.map((t) => t.uri), accessToken);
+    const artist = (seedTrack.artists || []).map((a) => a.name).join(', ');
+    await fetch(`https://api.spotify.com/v1/playlists/${playlist.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ description: `Mehr wie: ${seedTrack.name} – ${artist}` }),
+    }).catch(() => null);
+    history.record(user.userId, 'bonus', chosen.slice(1));
+    user.bonus.seed = { id: seedTrack.id, name: seedTrack.name, artist };
+    user.bonus.builtAt = Date.now();
+    user.bonus.count = chosen.length;
+    await user.save();
+    return user.bonus;
   }
 
   /** Track ids of a playlist (first 300), for playlist-based seeds. */

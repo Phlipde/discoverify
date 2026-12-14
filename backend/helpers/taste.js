@@ -112,4 +112,46 @@ function pickRandom(list, n) {
   return out;
 }
 
-module.exports = { emptyTaste, score, learn, rank, artistScore, pickRandom, DROP_BELOW };
+const RATING_WEIGHT = 3;
+
+/**
+ * Thumbs up/down from the app: a stronger signal than plays. Changing or
+ * removing a rating undoes the old one first.
+ * @param {number} next  1, -1 or 0 (removed)
+ * @param {number} prev  the rating before
+ */
+function applyRating(taste, track, next, prev = 0) {
+  const t = { ...emptyTaste(), ...taste, artistScores: { ...((taste && taste.artistScores) || {}) } };
+  const delta = (next - prev) * RATING_WEIGHT;
+  if (delta) {
+    for (const a of track.artists || []) {
+      t.artistScores[a.id] = clamp((t.artistScores[a.id] || 0) + delta);
+    }
+  }
+  t.likedSeeds = (t.likedSeeds || []).filter((x) => x !== track.id);
+  t.skipped = (t.skipped || []).filter((x) => x !== track.id);
+  if (next === 1) t.likedSeeds = pushUnique(t.likedSeeds, track.id);
+  if (next === -1) t.skipped = pushUnique(t.skipped, track.id);
+  return t;
+}
+
+/** Artists you like most, by learned score. */
+function favouriteArtists(taste, n = 10) {
+  return Object.entries((taste && taste.artistScores) || {})
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([id]) => id);
+}
+
+module.exports = {
+  emptyTaste,
+  score,
+  learn,
+  rank,
+  artistScore,
+  pickRandom,
+  applyRating,
+  favouriteArtists,
+  DROP_BELOW,
+};
