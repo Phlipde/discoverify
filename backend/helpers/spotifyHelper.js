@@ -276,7 +276,8 @@ class SpotifyHelper {
     accessToken,
     profile = null,
     taken = new Set(),
-    dryRun = false
+    dryRun = false,
+    opts = {}
   ) {
     const PLAYLIST_SIZE = 30;
     const target = profile ? profile.target : user;
@@ -295,8 +296,11 @@ class SpotifyHelper {
     const negativeSeeds = learning
       ? taste.pickRandom((user.taste && user.taste.skipped) || [], 5)
       : [];
+    const { explain } = opts;
     const candidates = await getCandidates(options, seeds, accessToken, {
       negativeSeeds,
+      explain,
+      noShuffle: opts.noShuffle,
     });
 
     const filtered = await filterTracks(user, candidates, accessToken);
@@ -317,9 +321,10 @@ class SpotifyHelper {
     pool.filter(disliked).forEach((t) => blocked.push({ track: t, reason: 'you gave it a thumbs down' }));
     pool = pool.filter((t) => !disliked(t));
 
-    if (profileKey === MAIN_PROFILE && learning && features.releaseRadar !== false && !dryRun) {
+    if (profileKey === MAIN_PROFILE && learning && features.releaseRadar !== false && (!dryRun || explain)) {
       const radar = await this.releaseRadarTracks(user, accessToken);
       const fresh = radar.filter((t) => !taken.has(t.id) && !disliked(t));
+      if (explain) fresh.forEach((t) => explain.set(t.id, { source: 'radar' }));
       const ids = new Set(fresh.map((t) => t.id));
       pool = [...fresh, ...pool.filter((t) => !ids.has(t.id))];
     }
@@ -347,6 +352,26 @@ class SpotifyHelper {
       0,
       PLAYLIST_SIZE
     );
+    if (explain) {
+      const known = await this.knownArtists(user, accessToken);
+      const bucketOf = new Map([
+        ...fresh.map((t) => [t.id, 'new']),
+        ...yesterday.map((t) => [t.id, 'yesterday']),
+        ...older.map((t) => [t.id, 'older']),
+        ...likedTracks.map((t) => [t.id, 'liked']),
+      ]);
+      chosen.forEach((t, i) => {
+        explain.set(t.id, {
+          ...(explain.get(t.id) || {}),
+          position: i + 1,
+          bucket: bucketOf.get(t.id),
+          artistScore: taste.artistScore(user.taste, t),
+          knownArtist: (t.artists || []).some((a) => known.has(a.id)),
+        });
+      });
+      explain.blocked = blocked.map((b) => ({ ...trackSummary(b.track), reason: b.reason }));
+      explain.candidateCount = candidates.length;
+    }
     chosen.forEach((t) => taken.add(t.id));
     if (!dryRun) history.record(user.userId, profileKey, chosen);
 

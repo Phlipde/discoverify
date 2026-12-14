@@ -353,3 +353,37 @@ test('more like this fills the bonus playlist starting with the picked song', as
   assert.strictEqual(JSON.parse(put.opts.body).uris[0], 'spotify:track:a1');
   assert.strictEqual(history.since('u-bonus', 'bonus', 0).length, 2);
 });
+
+const { preview, reasons } = require('../helpers/preview');
+
+test('preview explains picks, compares settings and writes nothing', async () => {
+  const user = await UserModel.create({
+    userId: 'u-prev', refreshToken: 'r',
+    seedSource: { type: 'playlist', playlistId: 'seedpl' },
+    taste: { artistScores: { B: 2 } },
+    features: { releaseRadar: false },
+  });
+  recIds = ['a1', 'b1', 'c1'];
+  calls.length = 0;
+  const res = await preview(user, 'me', 'main', 't', { discovery: 90 });
+  assert.deepStrictEqual(res.current.tracks.map((t) => t.id).sort(), ['a1', 'b1', 'c1']);
+  const b = res.current.tracks.find((t) => t.id === 'b1');
+  assert.strictEqual(b.source, 'reccobeats');
+  assert.strictEqual(b.bucket, 'new');
+  assert.ok(b.reasons.some((r) => /score \+2/.test(r)));
+  assert.strictEqual(res.current.tracks[0].id, 'b1');
+  // discovery 90: the known artist (A) moves to the end
+  assert.strictEqual(res.changed.tracks[res.changed.tracks.length - 1].id, 'a1');
+  assert.strictEqual(res.diff.kept, 3);
+  assert.strictEqual(history.count('u-prev'), 0);
+  assert.ok(!calls.some((c) => (c.opts.method === 'PUT' || c.opts.method === 'POST') && c.url.includes('api.spotify.com')));
+  const saved = await UserModel.findOne({ userId: 'u-prev' });
+  assert.deepStrictEqual(saved.recentTracks, []);
+});
+
+test('reasons describe backfill and passed-over artists', () => {
+  const r = reasons({ bucket: 'older', artistScore: -2, knownArtist: false }, 80);
+  assert.ok(r.some((x) => /earlier day/.test(x)));
+  assert.ok(r.some((x) => /passed over/.test(x)));
+  assert.ok(r.some((x) => /New artist for you: kept/.test(x)));
+});

@@ -114,6 +114,7 @@ class UserController {
       recentlyBlocked: obj.recentlyBlocked || [],
       lastRun: obj.lastRun || null,
       playlistId: obj.playlistId || null,
+      playlistOptions: obj.playlistOptions,
       seedSource: obj.seedSource || { type: 'top', playlistId: null },
       discovery: typeof obj.discovery === 'number' ? obj.discovery : 50,
       features: obj.features,

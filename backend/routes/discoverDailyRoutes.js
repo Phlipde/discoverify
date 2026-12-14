@@ -7,6 +7,7 @@ const { decryptUserId } = require('../helpers/userIdCrypto');
 const logger = require('../helpers/logger');
 const { notify, channels } = require('../helpers/notifier');
 const { buildStats } = require('../helpers/stats');
+const { preview } = require('../helpers/preview');
 
 const router = express.Router();
 const app = express();
@@ -480,6 +481,29 @@ router.post(
   filterRoute(async (userId, body) => {
     const user = await UserController.getUser(userId);
     return { stats: await buildStats(user, body.accessToken) };
+  })
+);
+
+router.post(
+  '/preview',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    const o = body.overrides;
+    const overrides = o
+      ? {
+          playlistOptions: o.playlistOptions
+            ? UserController.sanitizePlaylistOptions(o.playlistOptions, user.toObject().playlistOptions)
+            : undefined,
+          discovery: typeof o.discovery === 'number' ? Math.max(0, Math.min(100, Math.round(o.discovery))) : undefined,
+          seedSource:
+            o.seedSource && o.seedSource.type === 'playlist' && typeof o.seedSource.playlistId === 'string'
+              ? { type: 'playlist', playlistId: o.seedSource.playlistId }
+              : o.seedSource
+                ? { type: 'top', playlistId: null }
+                : undefined,
+        }
+      : null;
+    return { preview: await preview(user, userId, body.profileId, body.accessToken, overrides) };
   })
 );
 
