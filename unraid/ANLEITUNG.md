@@ -1,0 +1,49 @@
+# Discoverify auf Unraid installieren
+
+Du brauchst: Unraid, Spotify Premium (Spotify verlangt das für eigene Apps), eine Domain mit HTTPS über einen Reverse Proxy (z. B. Nginx Proxy Manager). Die Domain muss nur in deinem LAN oder über WireGuard erreichbar sein.
+
+## 1. Einmalig auf GitHub (2 Minuten)
+
+1. Nach dem Merge startet auf https://github.com/Phlipde/discoverify/actions automatisch der Workflow **„Docker image“**. Er baut das Image und legt es unter `ghcr.io/phlipde/discoverify` ab. (Falls dort ein Hinweis zum Aktivieren der Workflows steht: bestätigen und den Workflow per **Run workflow** starten.)
+2. Wenn er fertig ist: Profil → **Packages** → `discoverify` → **Package settings** → **Change visibility** → **Public**. Sonst müsste sich Unraid erst bei GitHub anmelden.
+
+## 2. Spotify-App anlegen
+
+1. https://developer.spotify.com/dashboard → **Create app**.
+2. Name egal, **Web API** anhaken.
+3. **Redirect URI:** `https://deine-domain/redirect` (genau so, mit `/redirect`).
+4. Speichern, dann unter **Settings** die **Client ID** und das **Client Secret** kopieren.
+5. Unter **User Management** deine eigene Spotify-E-Mail eintragen (Apps im Development Mode funktionieren nur für eingetragene Nutzer).
+
+## 3. Container in Unraid anlegen
+
+1. Unraid → **Terminal** (oben rechts) und einfügen:
+
+   ```
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-discoverify.xml https://raw.githubusercontent.com/Phlipde/discoverify/master/unraid/discoverify.xml
+   ```
+
+2. **Docker** → **Add Container** → bei **Template** `discoverify` auswählen.
+3. Ausfüllen:
+   - **Spotify Client ID** und **Spotify Client Secret** aus Schritt 2.
+   - **Allowed Spotify users** (optional, empfohlen): dein Spotify-Benutzername (steht unter spotify.com → Konto → „Benutzername“). Dann kann sich sonst niemand anmelden.
+   - **Last.fm API key** (optional): kostenlos unter https://www.last.fm/api/account/create. Wird genutzt, wenn die Hauptquelle zu wenig Songs liefert.
+4. **Apply**. Die Datenbank landet in `/mnt/user/appdata/discoverify`.
+
+## 4. Reverse Proxy
+
+Im Nginx Proxy Manager (oder SWAG): neuer Proxy Host für `deine-domain` → `http://<Unraid-IP>:8081`, SSL-Zertifikat per DNS-Challenge. Fertig.
+
+## 5. Loslegen
+
+`https://deine-domain` öffnen → mit Spotify anmelden → Playlist einrichten. Unter **Filters & Playlist** kannst du eine bestehende Playlist wählen und Filter setzen. Die Playlist wird jeden Tag um 06:00 aktualisiert (im Template unter „Show more settings“ änderbar).
+
+## Updates
+
+Neue Version auf `master` → GitHub baut automatisch ein neues Image. In Unraid unter **Docker** auf **Check for updates** und dann **apply update** klicken.
+
+## Wenn etwas nicht geht
+
+- Logs: Docker → discoverify-Icon → **Logs**.
+- „INVALID_CLIENT: Invalid redirect URI“: Die Redirect URI bei Spotify muss exakt `https://deine-domain/redirect` sein.
+- Leere Playlist: In den Logs nach `candidates_loaded` suchen. Steht dort `total: 0`, einen Last.fm-Key eintragen.

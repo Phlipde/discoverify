@@ -8,7 +8,7 @@ import Col from 'react-bootstrap/Col';
 import Slider from '@material-ui/core/Slider';
 import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
-import SpotifyHelper from '../helpers/SpotifyHelper';
+import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 
 export default function DiscoverDailySetup() {
   const [curInput, setCurInput] = useState(0);
@@ -107,7 +107,7 @@ export default function DiscoverDailySetup() {
 
         setSpotifyUser(spotifyUsr);
 
-        const usr = (await DiscoverDailyHelper.getUser(spotifyUsr.id)).user;
+        const usr = (await DiscoverDailyHelper.getUser(spotifyUsr.id, accessToken)).user;
         if (usr && usr.userId) {
           sendToMain();
         }
@@ -122,7 +122,7 @@ export default function DiscoverDailySetup() {
         refresh_token,
       } = await DiscoverDailyHelper.getRefreshToken(
         code,
-        process.env.REACT_APP_REDIRECT_URI
+        getRedirectUri()
       );
       localStorage.setItem('discoverDaily_refreshToken', refresh_token || null);
       setRefreshToken(refresh_token);
@@ -137,7 +137,7 @@ export default function DiscoverDailySetup() {
 
       setSpotifyUser(spotifyUsr);
 
-      const usr = (await DiscoverDailyHelper.getUser(spotifyUsr.id)).user;
+      const usr = (await DiscoverDailyHelper.getUser(spotifyUsr.id, access_token)).user;
       if (usr && usr.userId) {
         sendToMain();
       }

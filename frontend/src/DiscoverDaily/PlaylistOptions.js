@@ -18,7 +18,7 @@ import Card from '@material-ui/core/Card';
 import CardHeader from '@material-ui/core/CardHeader';
 import Divider from '@material-ui/core/Divider';
 import ListItemText from '@material-ui/core/ListItemText';
-import SpotifyHelper from '../helpers/SpotifyHelper';
+import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { images } from './images';
 
@@ -169,7 +169,7 @@ export default function DiscoverDailyPlaylistOptions() {
             JSON.stringify(spotifyUser)
           );
 
-          const usr = (await DiscoverDailyHelper.getUser(spotifyUser.id)).user;
+          const usr = (await DiscoverDailyHelper.getUser(spotifyUser.id, accessToken)).user;
           if (usr && usr.userId) {
             setUser(usr);
             updatePlaylistOptions(usr);
@@ -194,7 +194,7 @@ export default function DiscoverDailyPlaylistOptions() {
         refresh_token,
       } = await DiscoverDailyHelper.getRefreshToken(
         code,
-        process.env.REACT_APP_REDIRECT_URI
+        getRedirectUri()
       );
       localStorage.setItem('discoverDaily_refreshToken', refresh_token || null);
 
@@ -205,7 +205,7 @@ export default function DiscoverDailyPlaylistOptions() {
         'discoverDaily_spotifyUser',
         JSON.stringify(spotifyUser)
       );
-      const usr = (await DiscoverDailyHelper.getUser(spotifyUser.id)).user;
+      const usr = (await DiscoverDailyHelper.getUser(spotifyUser.id, access_token)).user;
       setUser(usr.userId ? usr : null);
       setLoading(false);
 

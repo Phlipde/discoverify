@@ -40,7 +40,7 @@ cd backend && cp .env.example .env   # fill in the Spotify values
 yarn install && yarn test
 yarn start        # web + API on PORT
 yarn startCron    # daily playlist job
-cd ../frontend && cp .env.example .env && yarn install && yarn build && mv build deployedBuild
+cd ../frontend && yarn install && yarn build && mv build deployedBuild
 ```
 
 Building the frontend on Node 17+ needs `NODE_OPTIONS=--openssl-legacy-provider` (old react-scripts).
@@ -49,13 +49,15 @@ Spotify only accepts HTTPS or `http://127.0.0.1` redirect URIs, so put the app b
 
 ### Unraid (Docker)
 
-1. Copy the repo to the server, e.g. `/mnt/user/appdata/discoverify-src`.
-2. `cp .env.docker.example .env` and fill it in. In the Spotify dashboard, register `<PUBLIC_URL>/redirect` as redirect URI.
-3. With the *Docker Compose Manager* plugin: add a stack for that folder and run *Compose Up* (or `docker compose up -d --build` in a shell). The database ends up in `/mnt/user/appdata/discoverify`.
-4. Point your HTTPS reverse proxy (Nginx Proxy Manager, SWAG, ...) at port 8081. It only has to resolve in your LAN or over WireGuard.
-5. Open `PUBLIC_URL`, log in with Spotify, set up the playlist.
+Step-by-step guide (German): [unraid/ANLEITUNG.md](unraid/ANLEITUNG.md). In short: the GitHub Actions workflow builds `ghcr.io/phlipde/discoverify`, make the package public, install the template `unraid/discoverify.xml`, enter Spotify client id/secret, put an HTTPS reverse proxy in front.
 
-The container runs the web UI, the API and the daily job in one process. After `git pull`, run *Compose Up* again to rebuild.
+The image reads the Spotify client id at runtime (`/config.js`) and uses `<your-domain>/redirect` as redirect URI, so one image works everywhere. `docker-compose.yml` is the alternative for the Compose Manager plugin.
+
+### Security
+
+- A user's record (including the refresh token) is only returned for a valid Spotify access token of that user.
+- Sign-up checks that the refresh token belongs to the user; set `ALLOWED_SPOTIFY_USERS` to restrict who may sign up.
+- Admin routes need `ADMIN_USERID` plus that user's token; `/force` needs the client secret.
 
 ### Where recommendations come from
 

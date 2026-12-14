@@ -4,12 +4,9 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/yarn.lock ./
 RUN yarn install --frozen-lockfile --ignore-engines --network-timeout 600000
 COPY frontend/ ./
-# Baked into the web UI at build time
-ARG REACT_APP_DISCOVER_DAILY_API_CLIENT_ID
-ARG REACT_APP_REDIRECT_URI
-ENV REACT_APP_DISCOVER_DAILY_API_CLIENT_ID=$REACT_APP_DISCOVER_DAILY_API_CLIENT_ID \
-    REACT_APP_REDIRECT_URI=$REACT_APP_REDIRECT_URI \
-    SKIP_PREFLIGHT_CHECK=true \
+# Spotify client id and redirect URI are read at runtime (/config.js),
+# so the same image works for everyone.
+ENV SKIP_PREFLIGHT_CHECK=true \
     NODE_OPTIONS=--openssl-legacy-provider \
     CI=false
 RUN yarn build

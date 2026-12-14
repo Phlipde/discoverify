@@ -2,7 +2,7 @@
 import React, { useEffect } from 'react';
 import Row from 'react-bootstrap/Row';
 import Col from 'react-bootstrap/Col';
-import SpotifyHelper from '../helpers/SpotifyHelper';
+import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import { images } from './images';
 import github from '../images/githubLight.png';
 
@@ -11,7 +11,7 @@ import './discoverDaily.scss';
 const DiscoverDailyLogin = () => {
   const sendLoginRedirect = () => {
     window.location = SpotifyHelper.getOAuthCodeUrl(
-      process.env.REACT_APP_REDIRECT_URI
+      getRedirectUri()
     );
   };
 

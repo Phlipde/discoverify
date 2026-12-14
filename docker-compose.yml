@@ -1,13 +1,9 @@
-# Unraid: install the "Docker Compose Manager" plugin, add a stack pointing at
-# this folder, fill in .env (see .env.docker.example) and press "Compose Up".
+# Alternative to the Unraid template (unraid/discoverify.xml): Docker Compose
+# Manager plugin, .env from .env.docker.example, then "Compose Up".
 services:
   discoverify:
-    build:
-      context: .
-      args:
-        REACT_APP_DISCOVER_DAILY_API_CLIENT_ID: ${SPOTIFY_API_CLIENT_ID}
-        REACT_APP_REDIRECT_URI: ${PUBLIC_URL}/redirect
-    image: discoverify:local
+    # Prebuilt image from GitHub; replace with `build: .` to build locally
+    image: ghcr.io/phlipde/discoverify:latest
     container_name: discoverify
     restart: unless-stopped
     # Unraid's appdata belongs to nobody:users

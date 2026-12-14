@@ -32,6 +32,16 @@ app.use(express.urlencoded({ extended: false }));
 
 app.use('/api/discover-daily', discoverDailyRouter);
 
+// Runtime settings for the web UI, so one prebuilt image works for everyone.
+app.get('/config.js', (req, res) => {
+  const config = {
+    clientId: process.env.SPOTIFY_API_CLIENT_ID || '',
+  };
+  res.type('application/javascript');
+  res.set('Cache-Control', 'no-store');
+  res.send(`window.DISCOVERIFY_CONFIG = ${JSON.stringify(config)};`);
+});
+
 const frontend = path.resolve(
   `${__dirname}../../frontend/deployedBuild/index.html`
 );

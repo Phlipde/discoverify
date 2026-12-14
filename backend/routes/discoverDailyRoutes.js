@@ -15,8 +15,23 @@ app.use(bodyparser.urlencoded({ extended: true }));
 const { ADMIN_USERID } = process.env;
 const CLIENT_SECRET = process.env.SPOTIFY_API_CLIENT_SECRET;
 async function validate(userId, accessToken) {
-  const user = await SpotifyHelper.getMe(accessToken);
-  return user.id === userId;
+  if (!userId || !accessToken) return false;
+  try {
+    const user = await SpotifyHelper.getMe(accessToken);
+    return !!user && user.id === userId;
+  } catch (e) {
+    return false;
+  }
+}
+
+// Optional: comma-separated Spotify user ids that may sign up. Empty = anyone
+// who can log in to your Spotify app.
+function isAllowedUser(userId) {
+  const allowed = (process.env.ALLOWED_SPOTIFY_USERS || '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return allowed.length === 0 || allowed.includes(userId);
 }
 
 async function isAdmin(userId, refreshToken) {
@@ -32,7 +47,7 @@ router.get('/', function (req, res) {
 
 router.post('/migration', async function (req, res) {
   const { userId, refreshToken } = req.body;
-  if (!isAdmin(userId, refreshToken)) {
+  if (!(await isAdmin(userId, refreshToken))) {
     return res.status(403).send('Invalid credentials');
   }
 
@@ -65,7 +80,7 @@ router.post('/migration', async function (req, res) {
 
 router.post('/force', async function (req, res) {
   const { clientSecret } = req.body;
-  if (clientSecret !== CLIENT_SECRET) {
+  if (!CLIENT_SECRET || clientSecret !== CLIENT_SECRET) {
     return res.status(403).send('Invalid credentials');
   }
 
@@ -76,7 +91,7 @@ router.post('/force', async function (req, res) {
 
 router.post('/forceNoUpdate', async function (req, res) {
   const { userId, refreshToken, count } = req.body;
-  if (!isAdmin(userId, refreshToken)) {
+  if (!(await isAdmin(userId, refreshToken))) {
     return res.status(403).send('Invalid credentials');
   }
 
@@ -91,7 +106,7 @@ router.post('/forceNoUpdate', async function (req, res) {
 
 router.post('/forceSingle', async function (req, res) {
   const { userId, refreshToken, target } = req.body;
-  if (!isAdmin(userId, refreshToken)) {
+  if (!(await isAdmin(userId, refreshToken))) {
     return res.status(403).send('Invalid credentials');
   }
 
@@ -108,7 +123,7 @@ router.post('/forceSingle', async function (req, res) {
 
 router.post('/forceUnsubscribeUser', async function (req, res) {
   const { userId, refreshToken, target } = req.body;
-  if (!isAdmin(userId, refreshToken)) {
+  if (!(await isAdmin(userId, refreshToken))) {
     return res.status(403).send('Invalid credentials');
   }
 
@@ -124,7 +139,7 @@ router.post('/forceUnsubscribeUser', async function (req, res) {
 
 router.post('/count', async function (req, res) {
   const { userId, refreshToken } = req.body;
-  if (!isAdmin(userId, refreshToken)) {
+  if (!(await isAdmin(userId, refreshToken))) {
     return res.status(403).send('Invalid credentials');
   }
 
@@ -134,7 +149,7 @@ router.post('/count', async function (req, res) {
 
 router.post('/cleanCorrupted', async function (req, res) {
   const { userId, refreshToken } = req.body;
-  if (!isAdmin(userId, refreshToken)) {
+  if (!(await isAdmin(userId, refreshToken))) {
     return res.status(403).send('Invalid credentials');
   }
 
@@ -166,12 +181,18 @@ router.post('/cleanCorrupted', async function (req, res) {
   return res.send(`Total users deleted: ${deletedCount}`);
 });
 
-router.get('/getUser/:userId', async function (req, res) {
-  const user = await UserController.getUser(req.params.userId);
+// Only the user themselves may read their record (it contains the refresh
+// token), so this needs a Spotify access token for that user.
+router.post('/getUser', async function (req, res) {
+  const { userId, accessToken } = req.body;
+  if (!(await validate(userId, accessToken))) {
+    return res.status(403).send({ success: false });
+  }
+  const user = await UserController.getUser(userId);
   if (user && user.userId) {
     return res.status(200).send({
       user: {
-        userId: req.params.userId,
+        userId,
         playlistId: user.playlistId,
         lastUpdated: user.lastUpdated,
         refreshToken: user.refreshToken,
@@ -190,6 +211,25 @@ router.get('/now', async function (req, res) {
 
 router.post('/subscribe', async function (req, res) {
   const { userId, refreshToken, options } = req.body;
+
+  // The refresh token must belong to the user being signed up.
+  let tokenOwner = null;
+  try {
+    const accessToken = await SpotifyHelper.getNewAccessToken(refreshToken);
+    tokenOwner = (await SpotifyHelper.getMe(accessToken)).id;
+  } catch (e) {
+    tokenOwner = null;
+  }
+  if (!userId || tokenOwner !== userId) {
+    return res.status(403).send({ success: false });
+  }
+  if (!isAllowedUser(userId)) {
+    logger.warn(
+      { event: 'user_subscribe_not_allowed', userId },
+      'Sign-up refused: not in ALLOWED_SPOTIFY_USERS'
+    );
+    return res.status(403).send({ success: false, notAllowed: true });
+  }
 
   logger.info(
     { event: 'user_subscribe_request', userId },

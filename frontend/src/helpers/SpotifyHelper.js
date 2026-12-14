@@ -1,7 +1,18 @@
 /* eslint-disable no-restricted-syntax */
-require('dotenv').config();
+// Filled at runtime by /config.js (served by the backend); the build-time
+// variable is only a fallback for `yarn start` during development.
+function clientId() {
+  return (
+    (window.DISCOVERIFY_CONFIG && window.DISCOVERIFY_CONFIG.clientId) ||
+    process.env.REACT_APP_DISCOVER_DAILY_API_CLIENT_ID
+  );
+}
 
-const CLIENT_ID = process.env.REACT_APP_DISCOVER_DAILY_API_CLIENT_ID;
+export function getRedirectUri() {
+  return (
+    process.env.REACT_APP_REDIRECT_URI || `${window.location.origin}/redirect`
+  );
+}
 
 class SpotifyHelper {
   static generateRandomString(length) {
@@ -21,7 +32,7 @@ class SpotifyHelper {
 
     let url = 'https://accounts.spotify.com/authorize';
     url += '?response_type=code';
-    url += `&client_id=${encodeURIComponent(CLIENT_ID)}`;
+    url += `&client_id=${encodeURIComponent(clientId())}`;
     url += `&scope=${encodeURIComponent(scope)}`;
     url += `&state=${encodeURIComponent(this.generateRandomString(16))}`;
     url += `&redirect_uri=${encodeURIComponent(redirectUri)}`;
