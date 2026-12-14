@@ -13,7 +13,10 @@ function App() {
   document.title = 'Discoverify';
 
   useEffect(() => {
-    if (process.env.NODE_ENV === 'production') {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.REACT_APP_GOOGLE_ANALYTICS_ID
+    ) {
       ReactGa.initialize(process.env.REACT_APP_GOOGLE_ANALYTICS_ID);
       ReactGa.pageview(window.location.pathname + window.location.search);
     }

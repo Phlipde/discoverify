@@ -47,4 +47,16 @@ Building the frontend on Node 17+ needs `NODE_OPTIONS=--openssl-legacy-provider`
 
 Spotify only accepts HTTPS or `http://127.0.0.1` redirect URIs, so put the app behind an HTTPS reverse proxy and register `https://<your-domain>/redirect` in the Spotify dashboard.
 
-**Known gap:** the playlist generator still uses Spotify's `/v1/recommendations`, which Spotify has shut off for new apps. Replacing it is the next step.
+### Unraid (Docker)
+
+1. Copy the repo to the server, e.g. `/mnt/user/appdata/discoverify-src`.
+2. `cp .env.docker.example .env` and fill it in. In the Spotify dashboard, register `<PUBLIC_URL>/redirect` as redirect URI.
+3. With the *Docker Compose Manager* plugin: add a stack for that folder and run *Compose Up* (or `docker compose up -d --build` in a shell). The database ends up in `/mnt/user/appdata/discoverify`.
+4. Point your HTTPS reverse proxy (Nginx Proxy Manager, SWAG, ...) at port 8081. It only has to resolve in your LAN or over WireGuard.
+5. Open `PUBLIC_URL`, log in with Spotify, set up the playlist.
+
+The container runs the web UI, the API and the daily job in one process. After `git pull`, run *Compose Up* again to rebuild.
+
+### Where recommendations come from
+
+Spotify shut off `/v1/recommendations` (and related artists) for new apps in Nov 2024. Candidates now come from [ReccoBeats](https://reccobeats.com) (no key, takes Spotify IDs and the same feature targets as the old playlist options). If it returns too little and `LASTFM_API_KEY` is set, Last.fm `track.getSimilar` fills up, matched back to Spotify via search. Artist seeds are turned into a track by that artist via Spotify search.

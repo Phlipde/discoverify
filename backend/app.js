@@ -42,3 +42,10 @@ app.get('*', (req, res) => {
 });
 
 logger.info({ event: 'db_ready', path: DB_PATH }, 'Using SQLite database');
+
+// One process is enough for a single user: run the daily job here unless
+// it is started separately (yarn startCron) with ENABLE_CRON=false.
+if (process.env.ENABLE_CRON !== 'false') {
+  // eslint-disable-next-line global-require
+  require('./cronService');
+}

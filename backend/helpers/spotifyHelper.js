@@ -5,6 +5,7 @@ const fs = require('fs');
 
 const UserController = require('../controllers/userController');
 const { filterTracks, trackSummary } = require('./playlistFilter');
+const { getCandidates } = require('./recommendations');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 
@@ -249,66 +250,6 @@ class SpotifyHelper {
     return result;
   }
 
-  static getRecommendationUrls(user, seeds) {
-    let baseUrl = 'https://api.spotify.com/v1/recommendations?limit=50';
-
-    if (seeds.artists.length > 0) {
-      baseUrl += `&seed_artists=${seeds.artists.join(',')}`;
-    }
-
-    if (seeds.tracks.length > 0) {
-      baseUrl += `&seed_tracks=${seeds.tracks.join(',')}`;
-    }
-
-    let minMaxUrl = baseUrl;
-    minMaxUrl += `&min_acousticness=${
-      user.playlistOptions.acousticness[0] / 100
-    }&max_acousticness=${user.playlistOptions.acousticness[1] / 100}`;
-    minMaxUrl += `&min_danceability=${
-      user.playlistOptions.danceability[0] / 100
-    }&max_danceability=${user.playlistOptions.danceability[1] / 100}`;
-    minMaxUrl += `&min_energy=${
-      user.playlistOptions.energy[0] / 100
-    }&max_energy=${user.playlistOptions.energy[1] / 100}`;
-    minMaxUrl += `&min_instrumentalness=${
-      user.playlistOptions.instrumentalness[0] / 100
-    }&max_instrumentalness=${user.playlistOptions.instrumentalness[1] / 100}`;
-    minMaxUrl += `&min_popularity=${user.playlistOptions.popularity[0]}&max_popularity=${user.playlistOptions.popularity[1]}`;
-    minMaxUrl += `&min_valence=${
-      user.playlistOptions.valence[0] / 100
-    }&max_valence=${user.playlistOptions.valence[1] / 100}`;
-
-    let targetUrl = baseUrl;
-    targetUrl += `&target_acousticness=${
-      (user.playlistOptions.acousticness[0] +
-        user.playlistOptions.acousticness[1]) /
-      200
-    }`;
-    targetUrl += `&target_danceability=${
-      (user.playlistOptions.danceability[0] +
-        user.playlistOptions.danceability[1]) /
-      200
-    }`;
-    targetUrl += `&target_energy=${
-      (user.playlistOptions.energy[0] + user.playlistOptions.energy[1]) / 200
-    }`;
-    targetUrl += `&target_instrumentalness=${
-      (user.playlistOptions.instrumentalness[0] +
-        user.playlistOptions.instrumentalness[1]) /
-      200
-    }`;
-    targetUrl += `&target_popularity=${Math.round(
-      (user.playlistOptions.popularity[0] +
-        user.playlistOptions.popularity[1]) /
-        2
-    )}`;
-    targetUrl += `&target_valence=${
-      (user.playlistOptions.valence[0] + user.playlistOptions.valence[1]) / 200
-    }`;
-
-    return { minMaxUrl, targetUrl };
-  }
-
   static async getTracks(user, userId, tracksInPlaylist, seeds, accessToken) {
     const PLAYLIST_SIZE = 30;
     let usr = user;
@@ -317,137 +258,47 @@ class SpotifyHelper {
       usr = await UserController.restorePlaylistOptions(userId);
     }
 
-    const { minMaxUrl, targetUrl } = this.getRecommendationUrls(usr, seeds);
+    const candidates = await getCandidates(
+      usr.playlistOptions,
+      seeds,
+      accessToken
+    );
 
-    let recommendations = await fetch(minMaxUrl, {
-      Accepts: 'application/json',
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+    const { kept, blocked } = await filterTracks(user, candidates, accessToken);
+    const summaries = new Map(kept.map((t) => [t.uri, trackSummary(t)]));
 
-    let responseJSON;
-    try {
-      responseJSON = await recommendations.json();
-    } catch (e) {
-      // eslint-disable-next-line no-use-before-define
-      logger.warn(
-        { event: 'spotify_recommendations_retry', err: e.message },
-        'Retrying Spotify recommendations fetch'
-      );
-
-      await new Promise((r) => setTimeout(r, 1000));
-
-      recommendations = await fetch(minMaxUrl, {
-        Accepts: 'application/json',
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
-
-      responseJSON = await recommendations.json();
-    }
-
-    const blockedTracks = [];
-    const summaries = new Map();
-    const applyFilters = async (candidates) => {
-      const { kept, blocked } = await filterTracks(
-        user,
-        candidates,
-        accessToken
-      );
-      blockedTracks.push(...blocked);
-      kept.forEach((t) => summaries.set(t.uri, trackSummary(t)));
-      return kept;
-    };
-
-    const tracks = await applyFilters(responseJSON.tracks || []);
-
-    const trackIds = [];
-    const uris = [];
-    for (let i = 0; i < tracks.length; i += 1) {
-      trackIds.push(tracks[i].id);
-      uris.push(tracks[i].uri);
-    }
-
+    const trackIds = kept.map((t) => t.id);
+    const uris = kept.map((t) => t.uri);
     const liked =
-      tracks.length === 0 ? [] : await this.getLiked(trackIds, accessToken);
+      kept.length === 0 ? [] : await this.getLiked(trackIds, accessToken);
 
     const likedTracks = new Set();
     const alreadyInPlaylist = new Set();
     const playlistUris = new Set();
     for (let i = 0; i < liked.length; i += 1) {
-      if (!liked[i]) {
-        playlistUris.add(uris[i]);
+      if (tracksInPlaylist.has(trackIds[i])) {
+        // yesterday's tracks only come back as backfill
+        if (!liked[i]) alreadyInPlaylist.add(uris[i]);
+      } else if (!liked[i]) {
+        if (playlistUris.size < PLAYLIST_SIZE) playlistUris.add(uris[i]);
       } else {
         likedTracks.add(uris[i]);
-      }
-
-      if (tracksInPlaylist.has(trackIds[i])) {
-        alreadyInPlaylist.add(uris[i]);
-      }
-
-      if (playlistUris.size >= PLAYLIST_SIZE) break;
-    }
-
-    if (playlistUris.size < PLAYLIST_SIZE) {
-      const targetRecommendations = await fetch(targetUrl, {
-        Accepts: 'application/json',
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
-
-      const targetResponseJSON = await targetRecommendations.json();
-      const targetTracks = await applyFilters(targetResponseJSON.tracks || []);
-
-      const targetTrackIds = [];
-      const targetUris = [];
-      for (let i = 0; i < targetTracks.length; i += 1) {
-        targetTrackIds.push(targetTracks[i].id);
-        targetUris.push(targetTracks[i].uri);
-      }
-
-      const targetLiked =
-        targetTrackIds.length === 0
-          ? []
-          : await this.getLiked(targetTrackIds, accessToken);
-
-      for (let i = 0; i < targetLiked.length; i += 1) {
-        if (!targetLiked[i]) {
-          playlistUris.add(targetUris[i]);
-        } else {
-          likedTracks.add(targetUris[i]);
-        }
-
-        if (tracksInPlaylist.has(targetTrackIds[i])) {
-          alreadyInPlaylist.add(targetUris[i]);
-        }
-
-        if (playlistUris.size >= PLAYLIST_SIZE) break;
       }
     }
 
     for (const track of alreadyInPlaylist) {
       if (playlistUris.size >= PLAYLIST_SIZE) break;
-
-      if (!likedTracks.has(track)) {
-        playlistUris.add(track);
-      }
+      playlistUris.add(track);
     }
 
     for (const track of likedTracks) {
       if (playlistUris.size >= PLAYLIST_SIZE) break;
-
       playlistUris.add(track);
     }
 
     const result = Array.from(playlistUris);
     user.recentTracks = result.map((uri) => summaries.get(uri)).filter(Boolean);
-    user.recentlyBlocked = blockedTracks.map((b) => ({
+    user.recentlyBlocked = blocked.map((b) => ({
       ...b.track,
       reason: b.reason,
     }));

@@ -1,0 +1,254 @@
+/* eslint-disable no-restricted-syntax, no-await-in-loop */
+// Candidate tracks for the playlist. Spotify shut off /v1/recommendations for
+// new apps (Nov 2024), so we use:
+//   1. ReccoBeats (https://reccobeats.com): no key, takes Spotify IDs and the
+//      same audio-feature targets the old endpoint used.
+//   2. Last.fm track.getSimilar as a fallback when LASTFM_API_KEY is set and
+//      ReccoBeats returns too little. Last.fm only gives names, so each hit is
+//      looked up with Spotify search.
+// Every candidate is then loaded from Spotify (GET /tracks/{id}) so the
+// filters see album names, artist ids and ISRCs.
+const fetch = require('node-fetch');
+const logger = require('./logger');
+
+const RECCOBEATS_URL = 'https://api.reccobeats.com/v1/track/recommendation';
+const LASTFM_URL = 'https://ws.audioscrobbler.com/2.0/';
+const MIN_CANDIDATES = 40;
+const MAX_CANDIDATES = 80;
+
+async function getJson(url, headers = {}, attempt = 0) {
+  const res = await fetch(url, { headers, timeout: 15000 });
+  if (res.status === 429 && attempt < 3) {
+    const wait = (Number(res.headers.get('retry-after')) || 2) * 1000;
+    await new Promise((r) => setTimeout(r, wait));
+    return getJson(url, headers, attempt + 1);
+  }
+  let body = null;
+  try {
+    body = await res.json();
+  } catch (e) {
+    body = null;
+  }
+  return { ok: res.ok, status: res.status, body };
+}
+
+function spotify(url, accessToken) {
+  return getJson(url, { Authorization: `Bearer ${accessToken}` });
+}
+
+function spotifyIdFromHref(href) {
+  const m = /open\.spotify\.com\/(?:track|artist)\/([A-Za-z0-9]+)/.exec(
+    href || ''
+  );
+  return m ? m[1] : null;
+}
+
+function midpoint(range, scale = 100) {
+  if (!Array.isArray(range) || range.length !== 2) return null;
+  return (Number(range[0]) + Number(range[1])) / 2 / scale;
+}
+
+// Old playlist options are [min, max] in 0-100; ReccoBeats wants one target.
+function featureTargets(options = {}) {
+  const t = {};
+  for (const f of [
+    'acousticness',
+    'danceability',
+    'energy',
+    'instrumentalness',
+    'valence',
+  ]) {
+    const v = midpoint(options[f]);
+    if (v !== null && !Number.isNaN(v)) t[f] = Math.min(1, Math.max(0, v));
+  }
+  const pop = midpoint(options.popularity, 1);
+  if (pop !== null && !Number.isNaN(pop)) t.popularity = Math.round(pop);
+  return t;
+}
+
+function reccoBeatsUrl(seeds, targets, size) {
+  const params = new URLSearchParams({ size: String(size) });
+  params.set('seeds', seeds.join(','));
+  for (const [k, v] of Object.entries(targets)) params.set(k, String(v));
+  return `${RECCOBEATS_URL}?${params.toString()}`;
+}
+
+/** @returns {Promise<string[]>} Spotify track ids */
+async function fromReccoBeats(seedTrackIds, options) {
+  if (!seedTrackIds.length) return [];
+  const targets = featureTargets(options);
+  const parse = (body) =>
+    ((body && body.content) || [])
+      .map((t) => spotifyIdFromHref(t.href))
+      .filter(Boolean);
+
+  try {
+    const all = await getJson(reccoBeatsUrl(seedTrackIds, targets, 100));
+    if (all.ok) return parse(all.body);
+
+    // ReccoBeats rejects the request when it doesn't know a seed; retry one
+    // seed at a time so the known ones still count.
+    const ids = [];
+    for (const seed of seedTrackIds) {
+      const one = await getJson(reccoBeatsUrl([seed], targets, 40));
+      if (one.ok) ids.push(...parse(one.body));
+    }
+    return ids;
+  } catch (err) {
+    logger.warn(
+      { event: 'reccobeats_failed', err: err.message },
+      'ReccoBeats request failed'
+    );
+    return [];
+  }
+}
+
+function quote(s) {
+  return String(s).replace(/"/g, '');
+}
+
+async function searchTrack(name, artist, accessToken) {
+  const q = encodeURIComponent(`track:"${quote(name)}" artist:"${quote(artist)}"`);
+  const res = await spotify(
+    `https://api.spotify.com/v1/search?type=track&limit=1&q=${q}`,
+    accessToken
+  );
+  const item = res.ok && res.body && res.body.tracks && res.body.tracks.items[0];
+  return item ? item.id : null;
+}
+
+/** @returns {Promise<string[]>} Spotify track ids */
+async function fromLastFm(seedTracks, accessToken, want) {
+  const key = process.env.LASTFM_API_KEY;
+  if (!key || !seedTracks.length) return [];
+  const hits = [];
+  try {
+    for (const seed of seedTracks) {
+      const params = new URLSearchParams({
+        method: 'track.getsimilar',
+        artist: seed.artist,
+        track: seed.name,
+        api_key: key,
+        format: 'json',
+        autocorrect: '1',
+        limit: '30',
+      });
+      const res = await getJson(`${LASTFM_URL}?${params.toString()}`);
+      const list =
+        (res.ok && res.body && res.body.similartracks && res.body.similartracks.track) || [];
+      list.forEach((t) =>
+        hits.push({ name: t.name, artist: t.artist && t.artist.name, match: Number(t.match) || 0 })
+      );
+    }
+  } catch (err) {
+    logger.warn({ event: 'lastfm_failed', err: err.message }, 'Last.fm request failed');
+  }
+
+  hits.sort((a, b) => b.match - a.match);
+  const ids = [];
+  const seen = new Set();
+  for (const h of hits) {
+    if (ids.length >= want) break;
+    const k = `${h.artist}|${h.name}`.toLowerCase();
+    if (!h.artist || seen.has(k)) continue;
+    seen.add(k);
+    const id = await searchTrack(h.name, h.artist, accessToken);
+    if (id) ids.push(id);
+  }
+  return ids;
+}
+
+// Artist seeds: Spotify removed artist top tracks, so search the artist's
+// tracks and take a few.
+async function tracksForArtists(artistIds, accessToken) {
+  const ids = [];
+  for (const artistId of artistIds) {
+    const artist = await spotify(
+      `https://api.spotify.com/v1/artists/${artistId}`,
+      accessToken
+    );
+    if (!artist.ok || !artist.body) continue;
+    const q = encodeURIComponent(`artist:"${quote(artist.body.name)}"`);
+    const res = await spotify(
+      `https://api.spotify.com/v1/search?type=track&limit=5&q=${q}`,
+      accessToken
+    );
+    const items = (res.ok && res.body && res.body.tracks && res.body.tracks.items) || [];
+    const mine = items.filter((t) => (t.artists || []).some((a) => a.id === artistId));
+    if (mine.length) ids.push(mine[Math.floor(Math.random() * mine.length)].id);
+  }
+  return ids;
+}
+
+async function loadTracks(ids, accessToken) {
+  const tracks = [];
+  for (const id of ids) {
+    const res = await spotify(`https://api.spotify.com/v1/tracks/${id}`, accessToken);
+    if (res.ok && res.body && res.body.id) tracks.push(res.body);
+  }
+  return tracks;
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * @param {object} options  user.playlistOptions
+ * @param {{tracks: string[], artists: string[]}} seeds  Spotify ids
+ * @returns {Promise<object[]>} full Spotify track objects, best first
+ */
+async function getCandidates(options, seeds, accessToken) {
+  const seedTracks = [
+    ...seeds.tracks,
+    ...(await tracksForArtists(seeds.artists, accessToken)),
+  ].slice(0, 5);
+
+  let ids = await fromReccoBeats(seedTracks, options);
+  const source = { reccobeats: ids.length, lastfm: 0 };
+
+  if (ids.length < MIN_CANDIDATES && process.env.LASTFM_API_KEY) {
+    const seedInfo = (await loadTracks(seedTracks, accessToken)).map((t) => ({
+      name: t.name,
+      artist: t.artists && t.artists[0] && t.artists[0].name,
+    }));
+    const extra = await fromLastFm(seedInfo, accessToken, MAX_CANDIDATES - ids.length);
+    source.lastfm = extra.length;
+    ids = ids.concat(extra);
+  }
+
+  const seedSet = new Set(seedTracks);
+  ids = [...new Set(ids)].filter((id) => !seedSet.has(id));
+  ids = shuffle(ids).slice(0, MAX_CANDIDATES);
+
+  const tracks = await loadTracks(ids, accessToken);
+
+  // Prefer tracks inside the user's popularity range when Spotify still
+  // reports popularity; keep the rest as backfill.
+  const pop = options && options.popularity;
+  if (Array.isArray(pop) && tracks.some((t) => typeof t.popularity === 'number')) {
+    const inRange = (t) =>
+      typeof t.popularity !== 'number' || (t.popularity >= pop[0] && t.popularity <= pop[1]);
+    tracks.sort((a, b) => Number(inRange(b)) - Number(inRange(a)));
+  }
+
+  logger.info(
+    { event: 'candidates_loaded', ...source, total: tracks.length },
+    `Loaded ${tracks.length} candidate tracks`
+  );
+  return tracks;
+}
+
+module.exports = {
+  featureTargets,
+  fromLastFm,
+  fromReccoBeats,
+  getCandidates,
+  reccoBeatsUrl,
+  spotifyIdFromHref,
+};

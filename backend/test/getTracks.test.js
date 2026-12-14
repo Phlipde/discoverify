@@ -16,7 +16,11 @@ function respond(body) {
 }
 const fetchStub = (url) => {
   calls.push(url);
-  if (url.includes('/recommendations')) return respond({ tracks: recTracks });
+  if (url.includes('api.reccobeats.com')) {
+    return respond({ content: recTracks.map((t) => ({ href: `https://open.spotify.com/track/${t.id}`, trackTitle: t.name })) });
+  }
+  const tm = url.match(/\/v1\/tracks\/([^/?]+)$/);
+  if (tm) return respond(recTracks.find((t) => t.id === tm[1]) || {});
   if (url.includes('/me/library/contains')) {
     const n = decodeURIComponent(url.split('uris=')[1]).split(',').length;
     return respond(new Array(n).fill(false));
@@ -45,10 +49,21 @@ test('getTracks applies blocklist, genre and audiobook filters', async () => {
   assert.match(reasons.bl1, /blocked artist/);
   assert.match(reasons.hs1, /hörspiel/);
   assert.ok(calls.some((u) => u.includes('/me/library/contains?uris=spotify%3Atrack%3Aok1')));
+  const recco = calls.find((u) => u.includes('api.reccobeats.com'));
+  assert.match(recco, /seeds=seed/);
+  assert.match(recco, /energy=0\.5/);
+  assert.match(recco, /popularity=75/);
 });
 
 test('playlist track ids work with old and new playlist shapes', () => {
   assert.deepStrictEqual([...SpotifyHelper.getPlaylistTrackIds({ items: { items: [{ item: { id: 'a' } }] } })], ['a']);
   assert.deepStrictEqual([...SpotifyHelper.getPlaylistTrackIds({ tracks: { items: [{ track: { id: 'b' } }, { track: null }] } })], ['b']);
   assert.strictEqual(SpotifyHelper.getPlaylistTrackIds(null).size, 0);
+});
+
+test('feature targets come from the old min/max options', () => {
+  const { featureTargets, spotifyIdFromHref } = require('../helpers/recommendations');
+  assert.deepStrictEqual(featureTargets({ energy: [20, 60], popularity: [50, 100], valence: [10, 90] }), { energy: 0.4, valence: 0.5, popularity: 75 });
+  assert.strictEqual(spotifyIdFromHref('https://open.spotify.com/track/0KAiuUOrLTIkzkpfpn9jb9'), '0KAiuUOrLTIkzkpfpn9jb9');
+  assert.strictEqual(spotifyIdFromHref(null), null);
 });
