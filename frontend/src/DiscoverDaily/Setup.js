@@ -166,15 +166,16 @@ export default function DiscoverDailySetup() {
       !refreshToken ||
       !optionRef.current
     ) {
-      window.location = `${window.location.origin}/cancel`;
+      window.location = `${window.location.origin}/login`;
       return;
     }
 
-    await DiscoverDailyHelper.sendToStripe(
+    await DiscoverDailyHelper.signupUser(
       spotifyUser.id,
       refreshToken,
       optionRef.current
     );
+    window.location = `${window.location.origin}/`;
   };
 
   return (

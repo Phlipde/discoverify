@@ -57,10 +57,6 @@ router.post('/migration', async function (req, res) {
     //   { mode: CryptoJS.mode.ECB }
     // ).toString();
 
-    // Migration #2
-    users[i].stripeId = null;
-    users[i].grandmothered = true;
-
     await users[i].save();
   }
 
@@ -180,8 +176,6 @@ router.get('/getUser/:userId', async function (req, res) {
         lastUpdated: user.lastUpdated,
         refreshToken: user.refreshToken,
         playlistOptions: user.playlistOptions,
-        stripeId: user.stripeId,
-        grandmothered: user.grandmothered,
       },
       now: new Date(),
     });
@@ -289,7 +283,7 @@ router.post('/accessToken', async function (req, res) {
   } catch (e) {
     if (e.deleteUser) {
       // Return deletedUser: true so frontend clears local storage & redirects to Spotify,
-      // but DO NOT call UserController.deleteUser() so their settings/Stripe stay intact.
+      // but DO NOT call UserController.deleteUser() so their settings stay intact.
       return res.status(401).send({ deletedUser: true });
     }
     return res.status(500).send({ error: e.message });

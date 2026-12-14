@@ -16,8 +16,6 @@ const userSchema = new Schema({
     popularity: { type: [Number, Number], default: [50, 100] },
     valence: { type: [Number, Number], default: [10, 90] },
   },
-  stripeId: { type: String, required: false },
-  grandmothered: { type: Boolean, default: false },
 });
 
 const userModel = mongoose.model('users', userSchema, 'users');

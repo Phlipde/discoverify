@@ -1,6 +1,5 @@
 const UserModel = require('../models/userSchema');
 const SpotifyHelper = require('../helpers/spotifyHelper');
-const StripeHelper = require('../helpers/stripeHelper');
 const {
   encryptUserId,
   getEncryptedUserIdCandidates,
@@ -8,58 +7,19 @@ const {
 const logger = require('../helpers/logger');
 
 class UserController {
-  static async subscribeUser(userId, refreshToken, options, stripeId = null) {
+  static async subscribeUser(userId, refreshToken, options) {
     let user = await UserController.getUser(userId);
 
     if (user) {
-      const previousStripeId = user.stripeId;
       user.refreshToken = refreshToken;
-      if (stripeId !== null) {
-        user.stripeId = stripeId;
-      }
       await user.save();
-
-      if (stripeId !== null) {
-        const event = previousStripeId
-          ? 'user_resubscribed'
-          : 'user_subscribed';
-        logger.info(
-          {
-            event,
-            userId,
-            stripeId,
-            previousStripeId: previousStripeId || undefined,
-            playlistId: user.playlistId,
-            grandmothered: user.grandmothered,
-            isNewUser: false,
-          },
-          event === 'user_resubscribed'
-            ? 'User resubscribed'
-            : 'Existing user subscribed via Stripe'
-        );
-      }
     } else {
-      user = await UserController.createUser(
-        userId,
-        refreshToken,
-        options,
-        stripeId
-      );
+      user = await UserController.createUser(userId, refreshToken, options);
       await SpotifyHelper.updatePlaylist(user, null);
-
-      if (stripeId !== null) {
-        logger.info(
-          {
-            event: 'user_subscribed',
-            userId,
-            stripeId,
-            playlistId: user.playlistId,
-            grandmothered: false,
-            isNewUser: true,
-          },
-          'New user subscribed'
-        );
-      }
+      logger.info(
+        { event: 'user_subscribed', userId, playlistId: user.playlistId },
+        'New user subscribed'
+      );
     }
 
     const returnUser = user.toObject();
@@ -82,64 +42,16 @@ class UserController {
     return UserModel.find();
   }
 
-  static async createUser(userId, refreshToken, playlistOptions, stripeId) {
+  static async createUser(userId, refreshToken, playlistOptions) {
     return UserModel.create({
       userId: encryptUserId(userId),
       refreshToken,
       playlistOptions,
-      stripeId,
     });
   }
 
   static async deleteUser(userId) {
-    const user = await UserController.getUser(userId);
-
-    if (user && user.stripeId) {
-      try {
-        await StripeHelper.cancelStripeSubscription(user.stripeId);
-        logger.info(
-          {
-            event: 'user_unsubscribed',
-            userId,
-            stripeId: user.stripeId,
-            playlistId: user.playlistId,
-            grandmothered: user.grandmothered,
-            stripeCancelled: true,
-          },
-          'User unsubscribed — Stripe subscription cancelled'
-        );
-      } catch (err) {
-        if (
-          err.type !== 'StripeInvalidRequestError' ||
-          err.raw.code !== 'resource_missing'
-        ) {
-          throw err;
-        } else {
-          logger.error(
-            {
-              event: 'stripe_cancel_failed',
-              userId,
-              stripeId: user.stripeId,
-              stripeErrorType: err.type,
-              stripeErrorCode: err.raw.code,
-            },
-            '[STRIPE_RESOURCE_MISSING] Subscription not found in Stripe — user deleted from DB but subscription NOT cancelled'
-          );
-        }
-      }
-    } else {
-      logger.info(
-        {
-          event: user
-            ? 'user_unsubscribe_no_stripe_id'
-            : 'user_unsubscribe_not_found',
-          userId,
-          grandmothered: user ? user.grandmothered : undefined,
-          stripeId: null,
-        },
-        'User unsubscribed — no Stripe ID, no cancellation needed'
-      );
-    }
+    logger.info({ event: 'user_unsubscribe', userId }, 'User unsubscribed');
 
     const deleteResponse = await UserModel.deleteOne({
       userId: { $in: getEncryptedUserIdCandidates(userId) },
@@ -158,12 +70,6 @@ class UserController {
   static async setUserPlaylistId(userId, playListId) {
     const user = await this.getUser(userId);
     user.playListId = playListId;
-    return user.save();
-  }
-
-  static async setStripeId(userId, stripeId) {
-    const user = await this.getUser(userId);
-    user.stripeId = stripeId;
     return user.save();
   }
 

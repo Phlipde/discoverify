@@ -12,7 +12,7 @@ const CLIENT_SECRET = process.env.SPOTIFY_API_CLIENT_SECRET;
 
 const PLAYLIST_NAME = 'Discover Daily';
 const PLAYLIST_DESCRIPTION =
-  "If you would like to support Discoverify, consider visiting patreon.com/discoverify (COMPLETELY OPTIONAL). Daily music, curated for you based on your listening history. If you don't want to get this daily playlist anymore, you can unsubscribe at https://discoverifymusic.com";
+  'Daily music, curated for you based on your listening history by your self-hosted Discoverify.';
 
 function SpotifyAPIException(deleteUser) {
   this.deleteUser = deleteUser;
@@ -587,9 +587,7 @@ class SpotifyHelper {
         {
           event: 'playlist_update_started',
           userId,
-          stripeId: user.stripeId || null,
           playlistId: user.playlistId || null,
-          grandmothered: user.grandmothered,
         },
         `Starting playlist update for user: ${userId}`
       );
@@ -614,7 +612,6 @@ class SpotifyHelper {
           {
             event: 'playlist_created',
             userId,
-            stripeId: user.stripeId || null,
           },
           'Created new Discover Daily playlist'
         );
@@ -649,9 +646,7 @@ class SpotifyHelper {
         {
           event: 'playlist_updated',
           userId,
-          stripeId: user.stripeId || null,
           playlistId,
-          grandmothered: user.grandmothered,
           trackCount: tracks.length,
           durationMs,
         },
@@ -665,9 +660,7 @@ class SpotifyHelper {
           {
             event: 'playlist_update_failed',
             userId,
-            stripeId: user.stripeId || null,
             playlistId: user.playlistId || null,
-            grandmothered: user.grandmothered,
             reason: 'token_expired',
             durationMs,
           },
@@ -681,9 +674,7 @@ class SpotifyHelper {
         {
           event: 'playlist_update_failed',
           userId,
-          stripeId: user.stripeId || null,
           playlistId: user.playlistId || null,
-          grandmothered: user.grandmothered,
           reason: 'unknown',
           err: e.message,
           durationMs,
