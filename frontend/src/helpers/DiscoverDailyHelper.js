@@ -162,6 +162,17 @@ class DiscoverDailyHelper {
     });
   }
 
+  static updateSourcing(userId, refreshToken, profileId, changes) {
+    return DiscoverDailyHelper.authedPost('updateSourcing', userId, refreshToken, {
+      profileId,
+      ...changes,
+    });
+  }
+
+  static getStats(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('stats', userId, refreshToken);
+  }
+
   static updateNow(userId, refreshToken) {
     return DiscoverDailyHelper.authedPost('updateNow', userId, refreshToken);
   }

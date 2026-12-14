@@ -137,6 +137,8 @@ export default function PlaylistPicker({
   disabled,
   usedBy = {},
   newLabel = 'Create a new "Discover Daily" playlist',
+  allowNew = true,
+  emptyLabel = 'Choose a playlist',
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -180,7 +182,11 @@ export default function PlaylistPicker({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Row p={selected} newLabel={newLabel} />
+        {selected || allowNew ? (
+          <Row p={selected} newLabel={newLabel} />
+        ) : (
+          <div style={styles.name}>{emptyLabel}</div>
+        )}
         <span style={{ marginLeft: 'auto', color: '#b3b3b3', fontSize: 12 }}>{open ? '▲' : '▼'}</span>
       </button>
       {open ? (
@@ -203,6 +209,7 @@ export default function PlaylistPicker({
               }}
             />
           ) : null}
+          {allowNew ? (
           <button
             type="button"
             role="option"
@@ -212,6 +219,7 @@ export default function PlaylistPicker({
           >
             <Row p={null} newLabel={newLabel} />
           </button>
+          ) : null}
           {shown.map((p) => {
             const taken = usedBy[p.id];
             return (
@@ -239,7 +247,7 @@ export default function PlaylistPicker({
           ) : null}
         </div>
       ) : null}
-      {value && selected && selected.trackCount > 0 ? (
+      {allowNew && value && selected && selected.trackCount > 0 ? (
         <div style={{ color: '#e0a800', fontSize: 12, marginTop: 6 }}>
           Heads up: the {selected.trackCount} songs in “{selected.name}” are replaced on every update.
         </div>

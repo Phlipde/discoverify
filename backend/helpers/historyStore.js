@@ -17,6 +17,11 @@ function db() {
     conn.exec(
       'CREATE INDEX IF NOT EXISTS track_history_time ON track_history (user_key, profile, suggested_at)'
     );
+    const cols = conn.prepare('PRAGMA table_info(track_history)').all().map((c) => c.name);
+    if (!cols.includes('info')) {
+      // JSON {name, artists:[{id,name}]} for the stats page; older rows have none
+      conn.exec('ALTER TABLE track_history ADD COLUMN info TEXT');
+    }
     ready = true;
   }
   return conn;
@@ -36,11 +41,19 @@ function seenBefore(userKey, trackIds) {
 
 function record(userKey, profile, tracks, when = Date.now()) {
   const stmt = db().prepare(
-    `INSERT INTO track_history (user_key, track_id, uri, profile, suggested_at)
-     VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO track_history (user_key, track_id, uri, profile, suggested_at, info)
+     VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_key, track_id) DO NOTHING`
   );
-  for (const t of tracks) stmt.run(userKey, t.id, t.uri, profile, when);
+  for (const t of tracks) {
+    const info = t.name
+      ? JSON.stringify({
+          name: t.name,
+          artists: (t.artists || []).map((a) => ({ id: a.id, name: a.name })),
+        })
+      : null;
+    stmt.run(userKey, t.id, t.uri, profile, when, info);
+  }
 }
 
 /** Tracks suggested for a profile since `sinceMs`, oldest first. */
@@ -53,6 +66,25 @@ function since(userKey, profile, sinceMs) {
     .all(userKey, profile, sinceMs);
 }
 
+/** Newest first, with track name and artists where known. */
+function recent(userKey, limit = 500) {
+  return db()
+    .prepare(
+      `SELECT track_id AS id, profile, suggested_at AS suggestedAt, info FROM track_history
+       WHERE user_key = ? ORDER BY suggested_at DESC LIMIT ?`
+    )
+    .all(userKey, limit)
+    .map((r) => {
+      let info = {};
+      try {
+        info = r.info ? JSON.parse(r.info) : {};
+      } catch (e) {
+        info = {};
+      }
+      return { id: r.id, profile: r.profile, suggestedAt: r.suggestedAt, ...info };
+    });
+}
+
 function count(userKey) {
   return db()
     .prepare('SELECT COUNT(*) AS n FROM track_history WHERE user_key = ?')
@@ -63,4 +95,4 @@ function forget(userKey) {
   db().prepare('DELETE FROM track_history WHERE user_key = ?').run(userKey);
 }
 
-module.exports = { seenBefore, record, since, count, forget };
+module.exports = { seenBefore, record, since, recent, count, forget };

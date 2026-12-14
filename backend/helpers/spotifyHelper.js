@@ -21,6 +21,9 @@ const PLAYLIST_NAME = 'Discover Daily';
 const PLAYLIST_DESCRIPTION =
   'Daily music, curated for you based on your listening history by your self-hosted Discoverify.';
 
+// known artists per user object, for the length of one run
+const knownCache = new WeakMap();
+
 function who(user, userId) {
   return user.displayName ? `${user.displayName} (${userId})` : userId;
 }
@@ -303,6 +306,9 @@ class SpotifyHelper {
       pool = ranked.kept;
       blocked.push(...ranked.dropped);
     }
+    const disc = await this.applyDiscovery(user, pool, target.discovery, accessToken);
+    pool = disc.pool;
+    blocked.push(...disc.dropped);
 
     const summaries = new Map(pool.map((t) => [t.uri, trackSummary(t)]));
     const trackIds = pool.map((t) => t.id);
@@ -562,9 +568,42 @@ class SpotifyHelper {
     });
   }
 
-  static async seedsFor(user, options, accessToken) {
-    const allTop = await this.getAllTop(options, accessToken);
-    const seeds = this.getSeeds(options, allTop);
+  /** Track ids of a playlist (first 300), for playlist-based seeds. */
+  static async getPlaylistItemIds(playlistId, accessToken) {
+    const ids = [];
+    let page = await this.getGenericFetch(
+      `https://api.spotify.com/v1/playlists/${playlistId}/items?limit=100`,
+      accessToken
+    );
+    for (let i = 0; i < 3 && page && Array.isArray(page.items); i += 1) {
+      page.items.forEach((x) => {
+        const t = x && (x.item || x.track);
+        if (t && t.id && (!t.type || t.type === 'track')) ids.push(t.id);
+      });
+      page = page.next ? await this.getGenericFetch(page.next, accessToken) : null;
+    }
+    return ids;
+  }
+
+  /**
+   * Seeds for one profile: from your top tracks/artists (the seed slots in
+   * Playlist options) or from a playlist you picked.
+   */
+  static async seedsFor(user, options, accessToken, target = user) {
+    const src = target.seedSource || {};
+    let seeds = null;
+    if (src.type === 'playlist' && src.playlistId) {
+      try {
+        const ids = await this.getPlaylistItemIds(src.playlistId, accessToken);
+        if (ids.length) seeds = { tracks: taste.pickRandom(ids, 5), artists: [] };
+      } catch (e) {
+        logger.warn({ event: 'seed_playlist_failed', err: e.message }, 'Seed playlist unreadable');
+      }
+    }
+    if (!seeds) {
+      const allTop = await this.getAllTop(options, accessToken);
+      seeds = this.getSeeds(options, allTop);
+    }
     const features = user.features || {};
     const likedSeeds = (user.taste && user.taste.likedSeeds) || [];
     if (features.learning !== false && likedSeeds.length) {
@@ -576,10 +615,58 @@ class SpotifyHelper {
     return seeds;
   }
 
+  /** Artists you already know: your top artists of all three time ranges. */
+  static async knownArtists(user, accessToken) {
+    if (knownCache.has(user)) return knownCache.get(user);
+    const known = new Set();
+    for (const range of ['short_term', 'medium_term', 'long_term']) {
+      try {
+        const res = await this.getGenericFetch(
+          `https://api.spotify.com/v1/me/top/artists?limit=50&time_range=${range}`,
+          accessToken
+        );
+        ((res && res.items) || []).forEach((a) => a && known.add(a.id));
+        const tr = await this.getGenericFetch(
+          `https://api.spotify.com/v1/me/top/tracks?limit=50&time_range=${range}`,
+          accessToken
+        );
+        ((tr && tr.items) || []).forEach((t) =>
+          ((t && t.artists) || []).forEach((a) => known.add(a.id))
+        );
+      } catch (e) {
+        // fewer known artists only weakens the discovery slider
+      }
+    }
+    knownCache.set(user, known);
+    return known;
+  }
+
+  /**
+   * Discovery slider: 0-33 puts artists you know first, 34-66 leaves the
+   * order alone, 67-100 keeps artists you know out (they only fill up when
+   * fewer than 10 new-artist tracks are left).
+   */
+  static async applyDiscovery(user, pool, discovery, accessToken) {
+    const d = typeof discovery === 'number' ? discovery : 50;
+    if (d > 33 && d < 67) return { pool, dropped: [] };
+    const known = await this.knownArtists(user, accessToken);
+    const isKnown = (t) => (t.artists || []).some((a) => known.has(a.id));
+    const knownTracks = pool.filter(isKnown);
+    const newTracks = pool.filter((t) => !isKnown(t));
+    if (d <= 33) return { pool: [...knownTracks, ...newTracks], dropped: [] };
+    if (newTracks.length >= 10) {
+      return {
+        pool: newTracks,
+        dropped: knownTracks.map((t) => ({ track: t, reason: 'artist you already know' })),
+      };
+    }
+    return { pool: [...newTracks, ...knownTracks], dropped: [] };
+  }
+
   static async updateProfile(user, userId, profile, accessToken, taken, cover) {
     const { target } = profile;
     const options = target.playlistOptions || user.playlistOptions;
-    const seeds = await this.seedsFor(user, options, accessToken);
+    const seeds = await this.seedsFor(user, options, accessToken, target);
 
     let playlist = await this.getPlaylist(userId, target.playlistId, accessToken);
     if (
