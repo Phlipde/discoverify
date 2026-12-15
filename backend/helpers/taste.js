@@ -2,7 +2,7 @@
 // Learns from what you did with yesterday's playlist. Spotify's API doesn't
 // report skips, so "skipped" here means: in the playlist, but not in your
 // recently-played history and not liked, on a day you did listen to it.
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 const logger = require('./logger');
 
 const MIN_SCORE = -5;

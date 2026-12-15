@@ -154,3 +154,26 @@ test('/playlists reports a Spotify error instead of an empty list', async () => 
     SpotifyHelper.getUserPlaylists = orig;
   }
 });
+
+test('a 429 from Spotify pauses all calls and is reported with the wait time', async () => {
+  const limiter = require('../helpers/spotifyLimiter');
+  limiter._reset();
+  const nodeFetch = require('node-fetch');
+  let calls = 0;
+  require.cache[require.resolve('node-fetch')].exports = async (url) => {
+    calls += 1;
+    return { ok: false, status: 429, headers: { get: () => '120' }, json: async () => ({ error: { status: 429, message: 'Too many requests' } }) };
+  };
+  try {
+    const r = await post('/getUser', { userId: 'me', accessToken: 'tok-fresh' });
+    assert.strictEqual(r.status, 403);
+    assert.match(r.body.reason, /rate-limiting.*2 minutes/);
+    assert.ok(r.body.retryAfterSec > 100);
+    const before = calls;
+    await post('/getUser', { userId: 'me', accessToken: 'tok-fresh2' });
+    assert.strictEqual(calls, before, 'no further Spotify calls while banned');
+  } finally {
+    require.cache[require.resolve('node-fetch')].exports = nodeFetch;
+    limiter._reset();
+  }
+});

@@ -88,6 +88,10 @@ class DiscoverDaily extends Component {
 
         if (accessToken) {
           const spotifyUser = await SpotifyHelper.getUserInfo(accessToken);
+          if (!spotifyUser.id) {
+            this.setState({ authError: spotifyUser.error || 'Spotify did not return your profile', loading: false });
+            return;
+          }
           sessionStorage.setItem(
             'discoverDaily_spotifyUser',
             JSON.stringify(spotifyUser)
@@ -134,6 +138,10 @@ class DiscoverDaily extends Component {
       if (!access_token) this.sendToLogin();
 
       const spotifyUser = await SpotifyHelper.getUserInfo(access_token);
+      if (!spotifyUser.id) {
+        this.setState({ authError: spotifyUser.error || 'Spotify did not return your profile', loading: false });
+        return;
+      }
       sessionStorage.setItem(
         'discoverDaily_spotifyUser',
         JSON.stringify(spotifyUser)
