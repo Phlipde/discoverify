@@ -4,8 +4,6 @@
 // $spotifyGreen: #1DB954;
 // $textColor: rgb(12, 38, 88);
 
-@import './ui';
-
 $backgroundColor: #121212;
 $discoverDailyPercentage: 25%;
 $spotifyGreen: #1DB954;
@@ -27,13 +25,17 @@ body {
     // background-image: linear-gradient(to left, $discoverDailyLight, $discoverDailyPercentage, $discoverDailyDark);
 
     h1 {
-        font-size: clamp(2rem, 4.5vw, 3.5rem);
-        font-weight: 800;
+        font-size: 6rem;
     }
 
     h3 {
-        font-size: 1.15rem;
-        margin: 12px 0;
+        font-size: 2rem;
+        margin: 1.75% 0;
+    }
+
+    button {
+        font-size: 2.5rem;
+        margin-top: 1%;
     }
 }
 
@@ -54,6 +56,40 @@ body {
     height: 100vh;
     margin: 0;
     float: right;
+}
+
+.spotify-button {
+    background-color: $spotifyGreen;
+    border: none;
+    color: white;
+    padding: 0.75% 3%;
+    text-align: center;
+    cursor: pointer;
+    border-radius: 100px;
+    font-size: 3rem;
+    margin: 0;
+    text-decoration: none;
+    outline: none !important;
+}
+
+.spotify-button:hover {
+    background-color: #22dd63 !important;
+}
+
+.spotify-button:active, .spotify-button:focus, .spotify-button:disabled {
+    background-color: #15843c !important;
+}
+
+.spotify-red {
+    background-color: #ff3419 !important;
+}
+
+.spotify-red:hover {
+    background-color:#f01800 !important;
+}
+
+.spotify-red:active, .spotify-red:focus, .spotify-red:disabled {
+    background-color: #cc1800 !important;
 }
 
 .imageRow {
@@ -92,6 +128,18 @@ body {
         width: 100% !important;
         text-align: center;
 
+        h1 {
+            font-size: 6vw;
+        }
+
+        h3 {
+            font-size: 3vw;
+        }
+
+        button {
+            font-size: 4vw;
+            float: inherit;
+        }
     }
 
     .playlistOptionsMainRow {
@@ -252,8 +300,7 @@ body {
 
 .spotifySliderDescription {
     margin-top: 0px !important;
-    font-size: 0.95rem;
-    color: #b3b3b3;
+    font-size: 1.5rem;
 }
 
 .spotifySlider.MuiSlider-root {
@@ -346,7 +393,7 @@ body {
 
 .MuiTypography-root.MuiCardHeader-subheader.MuiTypography-body1.MuiTypography-colorTextSecondary.MuiTypography-displayBlock {
     margin: 0 0 0 2px !important;
-    font-size: 0.9rem;
+    font-size: 1.2rem;
 }
 
 @media only screen and (max-width: 1000px) {

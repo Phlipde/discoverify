@@ -1,14 +1,13 @@
 /* eslint-disable react/button-has-type */
 /* eslint-disable jsx-a11y/label-has-associated-control */
 import React, { useEffect, useState } from 'react';
+import CircularProgress from '@material-ui/core/CircularProgress';
 import Slider from '@material-ui/core/Slider';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
 import SliderInfo from '../components/SliderInfo';
 import SourcingEditor from '../components/SourcingEditor';
 import SLIDER_INFO, { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
-
-import Shell from './Shell';
 
 import './discoverDaily.scss';
 
@@ -186,7 +185,11 @@ export default function DiscoverDailyFilters() {
   }, []);
 
   if (!filters) {
-    return <Shell title="Filter & Playlist" loading={!filters} error={message} />;
+    return (
+      <div className="DiscoverDailyMain" style={{ padding: 40, color: '#fff' }}>
+        {message || <CircularProgress />}
+      </div>
+    );
   }
 
   const set = (patch) => setFilters({ ...filters, ...patch });
@@ -423,8 +426,51 @@ export default function DiscoverDailyFilters() {
   const blockedIds = new Set(filters.blockedArtists.map((a) => a.id));
 
   return (
-    <Shell title="Filter &amp; Playlist" lead="Zielplaylist, Sperrlisten und intelligente Funktionen." width={800} message={message}>
-      <div>
+    <div
+      className="DiscoverDailyMain"
+      style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}
+    >
+      <div style={{ maxWidth: 800, margin: '0 auto' }}>
+        <h2 style={{ color: '#fff', textAlign: 'left' }}>
+          Filters &amp; Playlist
+        </h2>
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = window.location.origin;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Back
+        </button>{' '}
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = `${window.location.origin}/stats`;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Stats
+        </button>{' '}
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = `${window.location.origin}/preview`;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Dry run
+        </button>{' '}
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = `${window.location.origin}/skipped`;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Übersprungen
+        </button>
+        {message ? <p style={{ color: '#1db954' }}>{message}</p> : null}
 
         <div style={box}>
           <h4>Target playlist</h4>
@@ -1017,6 +1063,6 @@ export default function DiscoverDailyFilters() {
           </div>
         ) : null}
       </div>
-    </Shell>
+    </div>
   );
 }

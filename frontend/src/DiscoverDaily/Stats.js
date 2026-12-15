@@ -1,9 +1,8 @@
 /* eslint-disable react/button-has-type */
 /* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
+import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
-
-import Shell from './Shell';
 
 import './discoverDaily.scss';
 
@@ -169,14 +168,32 @@ export default function DiscoverDailyStats() {
       .catch((e) => setError(e.message));
   }, []);
 
+  const back = (
+    <button
+      className="btn btn-primary spotify-button"
+      onClick={() => {
+        window.location = `${window.location.origin}/filters`;
+      }}
+      style={{ marginBottom: 16 }}
+    >
+      Back
+    </button>
+  );
+
   if (!stats) {
-    return <Shell title="Statistik" loading={!stats} error={error} />;
+    return (
+      <div className="DiscoverDailyMain" style={{ padding: 40, color: '#fff' }}>
+        {error ? <p>Could not load stats: {error}</p> : <CircularProgress />}
+      </div>
+    );
   }
 
   const l = stats.learning;
   return (
-    <Shell title="Statistik" lead="Wie gut die vorgeschlagenen Songs bei dir ankommen." width={800}>
-      <div>
+    <div className="DiscoverDailyMain" style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}>
+      <div style={{ maxWidth: 800, margin: '0 auto' }}>
+        <h2 style={{ color: '#fff', textAlign: 'left' }}>Stats</h2>
+        {back}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 16, color: '#fff', textAlign: 'left' }}>
           <Tile label="Songs suggested" value={stats.total} hint={`${stats.last30} in the last 30 days`} />
@@ -279,6 +296,6 @@ export default function DiscoverDailyStats() {
           </p>
         ) : null}
       </div>
-    </Shell>
+    </div>
   );
 }
