@@ -2,6 +2,7 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
 import CircularProgress from '@material-ui/core/CircularProgress';
+import GenreMap from '../components/GenreMap';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 
 import './discoverDaily.scss';
@@ -132,6 +133,11 @@ export default function DiscoverDailyStats() {
             ))}
           </div>
         ) : null}
+
+        <div style={box}>
+          <h4>Genre map</h4>
+          <GenreMap map={stats.genreMap} />
+        </div>
 
         <div style={box}>
           <h4>Genres that land</h4>

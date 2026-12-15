@@ -387,3 +387,33 @@ test('reasons describe backfill and passed-over artists', () => {
   assert.ok(r.some((x) => /passed over/.test(x)));
   assert.ok(r.some((x) => /New artist for you: kept/.test(x)));
 });
+
+test('stats: genre map sizes, edges and new genres', () => {
+  const now = new Date('2026-12-14T12:00:00').getTime();
+  const rows = [
+    { id: '1', profile: 'main', suggestedAt: now, artists: [{ id: 'A', name: 'Ann' }] },
+    { id: '2', profile: 'main', suggestedAt: now, artists: [{ id: 'B', name: 'Bob' }] },
+    { id: '3', profile: 'main', suggestedAt: now, artists: [{ id: 'B', name: 'Bob' }] },
+  ];
+  const s = summarize({
+    rows,
+    liked: [true, false, false],
+    ratings: {},
+    genresByArtist: new Map([['A', ['indie', 'rock']], ['B', ['jazz', 'rock']]]),
+    profiles: { main: 'Discover Daily' },
+    taste: null,
+    total: 3,
+    now,
+  });
+  const m = s.genreMap;
+  const byName = Object.fromEntries(m.nodes.map((n) => [n.genre, n]));
+  assert.strictEqual(byName.rock.tracks, 3);
+  assert.strictEqual(byName.rock.isNew, false); // A is liked, so rock is known
+  assert.strictEqual(byName.indie.isNew, false);
+  assert.strictEqual(byName.jazz.isNew, true);
+  assert.strictEqual(byName.jazz.tracks, 2);
+  assert.deepStrictEqual(
+    m.edges.map((e) => [e.a, e.b, e.weight]).sort(),
+    [['indie', 'rock', 1], ['jazz', 'rock', 1]]
+  );
+});

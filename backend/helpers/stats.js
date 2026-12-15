@@ -19,8 +19,70 @@ function weekStart(ms) {
   return d.getTime() - day * DAY;
 }
 
+const MAP_NODES = 30;
+
+/**
+ * Genre map: nodes = genres (size = tracks from the history, plus how many of
+ * them you liked or thumbed up), edges = two genres on the same artist.
+ * A genre is "new" if it shows up in suggestions but none of its artists is
+ * known (liked, thumbs-up, or positively scored by the learning).
+ */
+function genreMap({ rows, liked, genresByArtist, scores = {}, ratings = {} }) {
+  const known = new Set(Object.keys(scores).filter((id) => scores[id] > 0));
+  rows.forEach((r, i) => {
+    if (liked[i] || ratings[r.id] === 1) (r.artists || []).forEach((a) => known.add(a.id));
+  });
+  const nodes = new Map();
+  const artistsSeen = new Map();
+  rows.forEach((r, i) => {
+    const isLiked = !!liked[i] || ratings[r.id] === 1;
+    const inRow = new Set();
+    (r.artists || []).forEach((a) => {
+      artistsSeen.set(a.id, true);
+      (genresByArtist.get(a.id) || []).forEach((g) => {
+        const n = nodes.get(g) || { genre: g, tracks: 0, liked: 0, artists: new Set(), known: 0 };
+        n.artists.add(a.id);
+        if (known.has(a.id)) n.known += 1;
+        if (!inRow.has(g)) {
+          n.tracks += 1;
+          if (isLiked) n.liked += 1;
+          inRow.add(g);
+        }
+        nodes.set(g, n);
+      });
+    });
+  });
+  const top = [...nodes.values()]
+    .sort((a, b) => b.tracks - a.tracks || (a.genre < b.genre ? -1 : 1))
+    .slice(0, MAP_NODES);
+  const names = new Set(top.map((n) => n.genre));
+  const edges = new Map();
+  [...artistsSeen.keys()].forEach((id) => {
+    const gs = [...new Set(genresByArtist.get(id) || [])].filter((g) => names.has(g)).sort();
+    for (let i = 0; i < gs.length; i += 1) {
+      for (let j = i + 1; j < gs.length; j += 1) {
+        const key = `${gs[i]}\u0000${gs[j]}`;
+        edges.set(key, (edges.get(key) || 0) + 1);
+      }
+    }
+  });
+  return {
+    nodes: top.map((n) => ({
+      genre: n.genre,
+      tracks: n.tracks,
+      liked: n.liked,
+      artists: n.artists.size,
+      isNew: n.known === 0,
+    })),
+    edges: [...edges.entries()].map(([k, weight]) => {
+      const [a, b] = k.split('\u0000');
+      return { a, b, weight };
+    }),
+  };
+}
+
 /** Pure part, testable without Spotify. */
-function summarize({ rows, liked, genresByArtist, profiles, taste, total, now = Date.now() }) {
+function summarize({ rows, liked, genresByArtist, profiles, taste, total, ratings = {}, now = Date.now() }) {
   const likedSet = new Set(rows.filter((r, i) => liked[i]).map((r) => r.id));
   const artistNames = new Map();
   rows.forEach((r) => (r.artists || []).forEach((a) => artistNames.set(a.id, a.name)));
@@ -81,6 +143,7 @@ function summarize({ rows, liked, genresByArtist, profiles, taste, total, now = 
     likeRate: rate(likedSet.size, rows.length),
     last30: rows.filter((r) => r.suggestedAt >= now - 30 * DAY).length,
     withoutDetails: rows.filter((r) => !r.artists).length,
+    genreMap: genreMap({ rows, liked, genresByArtist, scores, ratings }),
     weeks: weeks.map(withRate),
     profiles: [...byProfile.entries()].map(([key, v]) =>
       withRate({ key, name: profiles[key] || key, ...v })
@@ -125,8 +188,9 @@ async function buildStats(user, accessToken) {
     genresByArtist,
     profiles,
     taste: user.taste,
+    ratings: user.ratings || {},
     total: history.count(user.userId),
   });
 }
 
-module.exports = { buildStats, summarize };
+module.exports = { buildStats, summarize, genreMap };

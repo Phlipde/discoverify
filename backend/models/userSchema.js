@@ -22,6 +22,10 @@ const defaults = () => ({
     blockAudiobookPatterns: true,
     // 0 = no limit
     maxDurationMinutes: 0,
+    // best-effort: country from the ISRC prefix, language guessed from text.
+    // mode: 'off' | 'only' | 'not'; list: ISO codes
+    country: { mode: 'off', list: [] },
+    language: { mode: 'off', list: [] },
     ai: {
       useDeezer: false,
       heuristics: false,

@@ -681,6 +681,54 @@ export default function DiscoverDailyFilters() {
         </div>
 
         <div style={box}>
+          <h4>Country &amp; language</h4>
+          <p style={small}>
+            Best effort only. The country comes from the first two letters of
+            the song&apos;s ISRC code (the country of the label, not of the
+            artist). The language is guessed from the title and artist name
+            (script plus common words) and is often unknown for short or
+            English-looking titles. Songs we cannot judge are never skipped.
+          </p>
+          {[
+            ['country', 'Country', 'ISO codes, e.g. DE, AT, CH', true],
+            ['language', 'Language', 'codes, e.g. en, de, es, fr, it, pt, ru, ja, ko, zh, ar, hi', false],
+          ].map(([key, label, ph, upper]) => {
+            const rule = filters[key] || { mode: 'off', list: [] };
+            return (
+            <div key={key} style={{ marginTop: 8 }}>
+              <strong>{label}:</strong>{' '}
+              <select
+                value={rule.mode}
+                onChange={(e) => set({ [key]: { ...rule, mode: e.target.value } })}
+              >
+                <option value="off">off</option>
+                <option value="only">only these</option>
+                <option value="not">not these</option>
+              </select>{' '}
+              <input
+                value={rule.listText !== undefined ? rule.listText : rule.list.join(', ')}
+                placeholder={ph}
+                disabled={rule.mode === 'off'}
+                onChange={(e) =>
+                  set({
+                    [key]: {
+                      ...rule,
+                      listText: e.target.value,
+                      list: e.target.value
+                        .split(/[\s,;]+/)
+                        .filter((x) => /^[A-Za-z]{2}$/.test(x))
+                        .map((x) => (upper ? x.toUpperCase() : x.toLowerCase())),
+                    },
+                  })
+                }
+                style={{ width: 320, padding: 4 }}
+              />
+            </div>
+            );
+          })}
+        </div>
+
+        <div style={box}>
           <h4>AI-generated music</h4>
           <p style={small}>
             Best effort only: no service can reliably detect all AI music. Your

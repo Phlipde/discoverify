@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-syntax */
 // Pure filtering rules for candidate tracks. No network calls in here, so
 // everything can be unit tested (see backend/test/trackFilter.test.js).
+const { countryFromIsrc, languageOf, applyRule } = require('./localeGuess');
 
 const DEFAULT_BLOCKED_GENRES = [
   'hörspiel',
@@ -115,6 +116,12 @@ function checkTrack(track, filters, context = {}) {
       };
     }
   }
+
+  const countryHit = applyRule(f.country, countryFromIsrc(track));
+  if (countryHit) return { blocked: true, reason: `Land: ${countryHit}` };
+
+  const languageHit = applyRule(f.language, languageOf(track));
+  if (languageHit) return { blocked: true, reason: `Sprache: ${languageHit}` };
 
   return { blocked: false };
 }

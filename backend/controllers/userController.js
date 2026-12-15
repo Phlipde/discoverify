@@ -12,6 +12,15 @@ const history = require('../helpers/historyStore');
 const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 
+const { codeList } = require('../helpers/localeGuess');
+
+function sanitizeRule(rule, upper) {
+  const r = rule || {};
+  const list = codeList(r.list, upper);
+  const mode = r.mode === 'only' || r.mode === 'not' ? r.mode : 'off';
+  return { mode: list.length ? mode : 'off', list };
+}
+
 class UserController {
   static async subscribeUser(userId, refreshToken, options, extra = {}) {
     let user = await UserController.getUser(userId);
@@ -334,6 +343,8 @@ class UserController {
       ],
       blockAudiobookPatterns: f.blockAudiobookPatterns !== false,
       maxDurationMinutes: Math.max(0, Number(f.maxDurationMinutes) || 0),
+      country: sanitizeRule(f.country, true),
+      language: sanitizeRule(f.language, false),
       ai: {
         useDeezer: !!ai.useDeezer,
         heuristics: !!ai.heuristics,
