@@ -111,7 +111,10 @@ async function fromReccoBeatsVoted(seedTrackIds, options, negativeSeeds = []) {
       const one = await getJson(reccoBeatsUrl([seed], targets, 40));
       if (one.ok) {
         ((one.body && one.body.content) || [])
-          .map((t) => spotifyIdFromHref(t.href))
+          .map((t) => {
+            rememberLight(t);
+            return spotifyIdFromHref(t.href);
+          })
           .filter(Boolean)
           .forEach((id, i) => bump(id, i, 1));
       }
@@ -130,7 +133,10 @@ async function fromReccoBeats(seedTrackIds, options, negativeSeeds = []) {
   const targets = featureTargets(options);
   const parse = (body) =>
     ((body && body.content) || [])
-      .map((t) => spotifyIdFromHref(t.href))
+      .map((t) => {
+        rememberLight(t);
+        return spotifyIdFromHref(t.href);
+      })
       .filter(Boolean);
 
   try {
@@ -158,6 +164,35 @@ async function fromReccoBeats(seedTrackIds, options, negativeSeeds = []) {
     );
     return [];
   }
+}
+
+// ---- Light tracks from ReccoBeats --------------------------------------------
+// ReccoBeats already tells us title, artists, ISRC and length of every
+// recommendation. Spotify's batch endpoint is gone, so loading the full track
+// costs one request each; the playlist only needs the full object (album name,
+// cover) for the ~30 songs that are actually chosen. Everything else is
+// filtered on these light objects. If an item lacks title or artist links we
+// simply fall back to the Spotify request for that song.
+const LIGHT_MAX = 2000;
+const lightTracks = new Map(); // spotify id -> light track
+
+function rememberLight(item) {
+  const id = spotifyIdFromHref(item && item.href);
+  if (!id || typeof item.trackTitle !== 'string' || !item.trackTitle) return;
+  const artists = (item.artists || [])
+    .map((a) => ({ id: spotifyIdFromHref(a && a.href), name: a && a.name }))
+    .filter((a) => a.id && a.name);
+  if (!artists.length) return;
+  if (lightTracks.size >= LIGHT_MAX) lightTracks.delete(lightTracks.keys().next().value);
+  lightTracks.set(id, {
+    id,
+    uri: `spotify:track:${id}`,
+    name: item.trackTitle,
+    artists,
+    duration_ms: typeof item.durationMs === 'number' ? item.durationMs : undefined,
+    external_ids: item.isrc ? { isrc: item.isrc } : undefined,
+    lite: true,
+  });
 }
 
 function quote(s) {
@@ -337,7 +372,9 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
     ids = ids.concat(fresh);
   }
 
-  const tracks = await loadTracks(ids, accessToken);
+  const tracks = extra.lazy
+    ? await loadTracksLazy(ids, accessToken)
+    : await loadTracks(ids, accessToken);
 
   // Prefer tracks inside the user's popularity range when Spotify still
   // reports popularity; keep the rest as backfill.
@@ -349,10 +386,38 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
   }
 
   logger.info(
-    { event: 'candidates_loaded', ...source, total: tracks.length },
-    `Loaded ${tracks.length} candidate tracks`
+    { event: 'candidates_loaded', ...source, total: tracks.length, light: tracks.filter((t) => t.lite).length },
+    `Loaded ${tracks.length} candidate tracks (${tracks.filter((t) => t.lite).length} from ReccoBeats data, no Spotify request)`
   );
   return tracks;
+}
+
+/**
+ * Like loadTracks, but songs ReccoBeats described come back as light objects
+ * (`lite: true`, no album or cover); call hydrateTracks on the ones you keep.
+ */
+async function loadTracksLazy(ids, accessToken) {
+  const out = new Array(ids.length);
+  const missing = [];
+  ids.forEach((id, i) => {
+    if (lightTracks.has(id)) out[i] = lightTracks.get(id);
+    else missing.push(id);
+  });
+  if (missing.length) {
+    const full = new Map((await loadTracks(missing, accessToken)).map((t) => [t.id, t]));
+    ids.forEach((id, i) => {
+      if (!out[i] && full.has(id)) out[i] = full.get(id);
+    });
+  }
+  return out.filter(Boolean);
+}
+
+/** Full Spotify objects for the light tracks in the list (others pass through). */
+async function hydrateTracks(tracks, accessToken) {
+  const need = tracks.filter((t) => t && t.lite).map((t) => t.id);
+  if (!need.length) return tracks;
+  const full = new Map((await loadTracks(need, accessToken)).map((t) => [t.id, t]));
+  return tracks.map((t) => (t && t.lite ? full.get(t.id) || null : t)).filter(Boolean);
 }
 
 const loadTracks = (...args) => withFeature('candidates', () => loadTracksImpl(...args));
@@ -365,6 +430,9 @@ module.exports = {
   isOpenRange,
   getCandidates,
   loadTracks,
+  loadTracksLazy,
+  hydrateTracks,
+  rememberLight,
   reccoBeatsUrl,
   tracksForArtists,
   searchTrack,
