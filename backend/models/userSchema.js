@@ -65,6 +65,8 @@ const defaults = () => ({
     archive: 'daily',
     // new releases of artists you like get a slot in the main playlist
     releaseRadar: true,
+    // lesser-known album tracks of artists you like; share = % of the playlist (10-60)
+    deepCuts: { enabled: false, share: 30 },
   },
   // thumbs from the app: { trackId: { r: 1|-1, at, name, artists } }
   ratings: {},

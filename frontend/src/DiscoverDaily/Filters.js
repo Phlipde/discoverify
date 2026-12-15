@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
 import LocaleExtras from './LocaleExtras';
+import DeepCutsSetting from './DeepCutsSetting';
 import SourcingEditor from '../components/SourcingEditor';
 import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
 import {
@@ -744,6 +745,7 @@ export default function DiscoverDailyFilters() {
               title="Release radar"
               desc="New releases (last 4 weeks) from up to 10 artists you like most go to the top of Discover Daily, at most 5 a day. Needs learning."
             />
+            <DeepCutsSetting features={features} setFeature={setFeature} busy={busy} />
             <div className="dd-card-foot">
               <Button variant="link" disabled={busy} onClick={resetTaste}>Reset what was learned</Button>
             </div>
