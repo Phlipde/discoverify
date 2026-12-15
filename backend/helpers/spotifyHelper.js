@@ -35,6 +35,9 @@ function SpotifyAPIException(deleteUser) {
   this.deleteUser = deleteUser;
 }
 
+// playlistId -> { snapshotId, ids }: see getPlaylistItemIds
+const playlistIdCache = new Map();
+
 class SpotifyHelper {
   static async getNewAccessToken(refreshToken) {
     const details = {
@@ -682,8 +685,21 @@ class SpotifyHelper {
     return user.bonus;
   }
 
-  /** Track ids of a playlist (first 300), for playlist-based seeds. */
+  /**
+   * Track ids of a playlist (first 300), for playlist-based seeds.
+   * One cheap request asks for the playlist's snapshot_id; while it is
+   * unchanged the ids from the last read are reused (saves up to 3 requests
+   * per run for a seed playlist of 300 songs).
+   */
   static async getPlaylistItemIds(playlistId, accessToken) {
+    const snapshot = await this.getGenericFetch(
+      `https://api.spotify.com/v1/playlists/${playlistId}?fields=snapshot_id`,
+      accessToken
+    ).catch(() => null);
+    const snapshotId = snapshot && snapshot.snapshot_id;
+    const hit = snapshotId && playlistIdCache.get(playlistId);
+    if (hit && hit.snapshotId === snapshotId) return [...hit.ids];
+
     const ids = [];
     let page = await this.getGenericFetch(
       `https://api.spotify.com/v1/playlists/${playlistId}/items?limit=100`,
@@ -695,6 +711,10 @@ class SpotifyHelper {
         if (t && t.id && (!t.type || t.type === 'track')) ids.push(t.id);
       });
       page = page.next ? await this.getGenericFetch(page.next, accessToken) : null;
+    }
+    if (snapshotId && ids.length) {
+      if (playlistIdCache.size >= 50) playlistIdCache.delete(playlistIdCache.keys().next().value);
+      playlistIdCache.set(playlistId, { snapshotId, ids: [...ids] });
     }
     return ids;
   }

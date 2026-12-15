@@ -1,6 +1,6 @@
 // Release radar: new releases (last 4 weeks) from artists you liked through
 // Discoverify get a slot at the top of the main playlist.
-const { limitedFetch: fetch } = require('./spotifyLimiter');
+const { limitedFetch: fetch, withFeature } = require('./spotifyLimiter');
 const logger = require('./logger');
 const { favouriteArtists } = require('./taste');
 
@@ -16,14 +16,26 @@ function releasedAt(album) {
   return new Date(`${parts[0]}-${parts[1]}-${parts[2] || '01'}T00:00:00Z`).getTime();
 }
 
-async function get(url, accessToken) {
+// Releases of an artist change about weekly, so one lookup per artist and
+// album serves a whole week of daily runs and previews (~15 requests/week
+// instead of ~15 per run).
+const CACHE_TTL_MS = 7 * 24 * 3600 * 1000;
+const CACHE_MAX = 400;
+const cache = new Map(); // url -> { at, body }
+
+async function get(url, accessToken, now = Date.now()) {
+  const hit = cache.get(url);
+  if (hit && now - hit.at < CACHE_TTL_MS) return hit.body;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
   if (!res.ok) return null;
-  return res.json();
+  const body = await res.json();
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(url, { at: now, body });
+  return body;
 }
 
 /** @returns {Promise<string[]>} track ids, newest release first */
-async function radarTrackIds(taste, accessToken, now = Date.now()) {
+async function radarTrackIdsImpl(taste, accessToken, now = Date.now()) {
   const artists = favouriteArtists(taste, 10);
   const since = now - WINDOW_DAYS * 24 * 3600 * 1000;
   const releases = [];
@@ -59,4 +71,6 @@ async function radarTrackIds(taste, accessToken, now = Date.now()) {
   return ids;
 }
 
-module.exports = { radarTrackIds, releasedAt, WINDOW_DAYS };
+const radarTrackIds = (...args) => withFeature('releaseRadar', () => radarTrackIdsImpl(...args));
+
+module.exports = { _cache: cache, radarTrackIds, releasedAt, WINDOW_DAYS };

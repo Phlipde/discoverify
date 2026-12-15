@@ -6,8 +6,10 @@ const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 
+// `node --test` must never touch the real file.
 const DB_PATH =
-  process.env.DB_PATH || path.resolve(__dirname, '../data/discoverify.db');
+  process.env.DB_PATH ||
+  (process.env.NODE_TEST_CONTEXT ? ':memory:' : path.resolve(__dirname, '../data/discoverify.db'));
 
 let db = null;
 

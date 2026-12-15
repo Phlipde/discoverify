@@ -16,11 +16,27 @@ const { testListenbrainz, lbConfig } = require('../helpers/similarSources');
 const jobs = require('../helpers/jobs');
 const gemini = require('../helpers/gemini');
 const limiter = require('../helpers/spotifyLimiter');
+const usage = require('../helpers/usage');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
 
 const router = express.Router();
+
+// Tag every Spotify call with the feature that caused it (shown in /admin).
+const FEATURE_BY_PATH = [
+  [/^\/preview/, 'preview'],
+  [/^\/mood/, 'mood'],
+  [/^\/updateNow/, 'manualUpdate'],
+  [/^\/admin\/update/, 'adminUpdate'],
+  [/^\/songInfo/, 'songInfo'],
+  [/^\/explainTracks/, 'explain'],
+  [/^\/stats/, 'stats'],
+];
+router.use((req, res, next) => {
+  const hit = FEATURE_BY_PATH.find(([re]) => re.test(req.path));
+  return limiter.withFeature(hit ? hit[1] : 'pageLoad', next);
+});
 const app = express();
 
 app.use(bodyparser.json());
@@ -404,7 +420,7 @@ function filterRoute(handler) {
         { event: 'filter_route_error', userId, err: err.message },
         'Filter route failed'
       );
-      return res.status(500).send({ success: false, error: err.message });
+      return res.status(err.limitReached ? 429 : 500).send({ success: false, error: err.message });
     }
   };
 }
@@ -433,6 +449,7 @@ router.post(
       ? (user.extraPlaylists || []).find((e) => e.id === body.profileId)
       : null;
     const tracks = (profile ? profile.recentTracks : user.recentTracks) || [];
+    usage.consume(userId, 'explain');
     return { explanations: await gemini.explainTracks(user, tracks) };
   })
 );
@@ -574,6 +591,7 @@ router.post(
   '/preview',
   filterRoute(async (userId, body) => {
     const user = await UserController.getUser(userId);
+    usage.consume(userId, 'preview');
     const o = body.overrides;
     const overrides = o
       ? {
@@ -637,6 +655,7 @@ router.post(
     if (typeof body.mood !== 'string' || !moods.MOODS[body.mood]) throw new Error('Unknown mood');
     const user = await UserController.getUser(userId);
     if (!(user.features && user.features.moods)) throw new Error('Turn on mood playlists first');
+    usage.consume(userId, 'mood');
     return jobs.start(`mood:${userId}`, async (setProgress) => ({
       mood: await moods.buildMood(user, userId, body.mood, body.accessToken, setProgress),
       ...UserController.filterState(user),
@@ -671,6 +690,7 @@ router.post(
   filterRoute(async (userId, body) => {
     const trackId = String(body.trackId || '');
     if (!/^[A-Za-z0-9]{10,30}$/.test(trackId)) throw new Error('Invalid trackId');
+    usage.consume(userId, 'songInfo');
     return songInfo(await UserController.getUser(userId), trackId, body.accessToken);
   })
 );
@@ -814,6 +834,7 @@ router.post(
     if (Date.now() - last < MIN_MANUAL_GAP_MS) {
       throw new Error('Please wait a minute between manual updates');
     }
+    usage.consume(userId, 'manualUpdate');
     const result = await runUpdate(user);
     const fresh = await UserController.getUser(userId);
     return { run: result, ...UserController.filterState(fresh) };
@@ -866,6 +887,7 @@ router.post(
   adminRoute(async (body) => {
     const user = await UserController.getUser(String(body.target));
     if (!user) throw new Error('User not found');
+    usage.consume(body.userId, 'adminUpdate');
     return jobs.start(`admin:${body.userId}`, async (setProgress) => {
       setProgress(`Playlist wird aktualisiert: ${body.target}`);
       const run = await runUpdate(user);
@@ -902,6 +924,11 @@ router.post(
     await UserController.deleteUser(target);
     return adminUsers();
   })
+);
+
+router.post(
+  '/admin/usage',
+  adminRoute(async () => ({ usage: usage.summary() }))
 );
 
 router.post(

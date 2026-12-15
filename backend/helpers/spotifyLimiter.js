@@ -3,6 +3,7 @@
 // Retry-After has passed; hammering on only extends the ban.
 const { AsyncLocalStorage } = require('node:async_hooks');
 const logger = require('./logger');
+const usage = require('./usage');
 
 const MAX_WAIT_MS = 10 * 1000; // wait this long for a short ban, else fail fast
 const DEFAULT_RETRY_S = 5;
@@ -27,7 +28,21 @@ const context = new AsyncLocalStorage();
 
 /** Run fn so that every Spotify call inside it is paced as background work. */
 function runBackground(fn) {
-  return context.run({ background: true }, fn);
+  return context.run({ ...(context.getStore() || {}), background: true }, fn);
+}
+
+/**
+ * Tag every Spotify call made inside fn with a feature name, for the usage
+ * breakdown. The innermost tag wins, so a source (deep cuts) inside a daily
+ * run is counted under its own name.
+ */
+function withFeature(feature, fn) {
+  return context.run({ ...(context.getStore() || {}), feature }, fn);
+}
+
+function currentFeature() {
+  const store = context.getStore();
+  return (store && store.feature) || 'other';
 }
 
 async function paceSlot() {
@@ -83,6 +98,26 @@ function blockedResponse() {
   };
 }
 
+// Counting must never break a request.
+function safe(fn, dflt) {
+  try {
+    return fn();
+  } catch (e) {
+    logger.warn({ event: 'usage_counter_failed', err: e.message }, 'Usage counter failed');
+    return dflt;
+  }
+}
+
+function budgetResponse() {
+  return {
+    ok: false,
+    status: 429,
+    headers: { get: () => null },
+    json: async () => ({ error: { status: 429, message: 'Daily Spotify request budget used up, resets at 00:00 UTC' } }),
+    text: async () => 'Daily Spotify request budget used up',
+  };
+}
+
 async function sleep(ms) {
   await new Promise((r) => setTimeout(r, ms));
 }
@@ -98,7 +133,9 @@ async function limitedFetch(url, opts) {
     const wait = remainingMs();
     if (wait > MAX_WAIT_MS) return blockedResponse();
     if (wait > 0) await sleep(wait + 50);
+    if (safe(() => usage.spotifyBudgetUsed(), false)) return budgetResponse();
     await paceSlot();
+    safe(() => usage.countSpotify(currentFeature()));
     const res = await rawFetch(url, opts);
     if (res.status !== 429) return res;
     const sec = note429(res);
@@ -107,4 +144,4 @@ async function limitedFetch(url, opts) {
   return blockedResponse();
 }
 
-module.exports = { limitedFetch, status, humanWait, runBackground, configure, _reset: () => { blockedUntil = 0; } };
+module.exports = { limitedFetch, status, humanWait, runBackground, withFeature, configure, _reset: () => { blockedUntil = 0; } };

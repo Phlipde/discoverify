@@ -177,3 +177,58 @@ test('a 429 from Spotify pauses all calls and is reported with the wait time', a
     limiter._reset();
   }
 });
+
+test('feature limits: a heavy feature stops after its daily limit', async () => {
+  const usage = require('../helpers/usage');
+  process.env.LIMIT_SONGINFO = '2';
+  try {
+    usage.consume('limit-user', 'songInfo');
+    usage.consume('limit-user', 'songInfo');
+    assert.throws(() => usage.consume('limit-user', 'songInfo'), /Daily limit reached for songInfo \(2\/2\)/);
+    assert.strictEqual(usage.consume('someone-else', 'songInfo').used, 1, 'limits are per user');
+    process.env.LIMIT_SONGINFO = '0';
+    assert.doesNotThrow(() => usage.consume('limit-user', 'songInfo'), '0 means unlimited');
+  } finally {
+    delete process.env.LIMIT_SONGINFO;
+  }
+});
+
+test('the app-wide Spotify budget blocks further calls and shows up in the summary', async () => {
+  const usage = require('../helpers/usage');
+  const limiter = require('../helpers/spotifyLimiter');
+  limiter._reset();
+  process.env.SPOTIFY_DAILY_BUDGET = String(usage.spotifyToday() + 2);
+  let calls = 0;
+  const nodeFetch = require.cache[require.resolve('node-fetch')].exports;
+  require.cache[require.resolve('node-fetch')].exports = async () => {
+    calls += 1;
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}) };
+  };
+  try {
+    const get = () => limiter.limitedFetch('https://api.spotify.com/v1/me', {});
+    await get();
+    await get();
+    const blocked = await get();
+    assert.strictEqual(blocked.status, 429);
+    assert.strictEqual(calls, 2);
+    assert.ok(usage.summary().spotify.used >= 2);
+  } finally {
+    require.cache[require.resolve('node-fetch')].exports = nodeFetch;
+    delete process.env.SPOTIFY_DAILY_BUDGET;
+  }
+});
+
+test('limit errors answer 429 and /admin/usage is admin only', async () => {
+  process.env.LIMIT_SONGINFO = '1';
+  try {
+    const ok = await post('/songInfo', { userId: 'me', accessToken: 'tok-me', trackId: 'abcdefghij12' });
+    assert.notStrictEqual(ok.status, 429);
+    const over = await post('/songInfo', { userId: 'me', accessToken: 'tok-me', trackId: 'abcdefghij12' });
+    assert.strictEqual(over.status, 429);
+    assert.match(over.body.error, /Daily limit/);
+  } finally {
+    delete process.env.LIMIT_SONGINFO;
+  }
+  const noAdmin = await post('/admin/usage', { userId: 'me', accessToken: 'tok-me' });
+  assert.strictEqual(noAdmin.status, 403);
+});
