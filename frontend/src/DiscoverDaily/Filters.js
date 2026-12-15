@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
+import LocaleExtras from './LocaleExtras';
 import SourcingEditor from '../components/SourcingEditor';
 import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
 import {
@@ -633,6 +634,8 @@ export default function DiscoverDailyFilters() {
               </>
             ) : null}
           </Card>
+
+          <LocaleExtras filters={filters} set={set} languageOptions={LANGUAGE_OPTIONS} />
 
           <Card title="AI-generated music">
             <Help>

@@ -159,7 +159,11 @@ async function filterTracks(user, tracks, accessToken) {
   );
 
   let languages = null;
-  if (filters.language && filters.language.enabled && (filters.language.allowed || []).length) {
+  if (
+    filters.language &&
+    filters.language.enabled &&
+    ((filters.language.allowed || []).length || (filters.language.blocked || []).length)
+  ) {
     languages = await resolveLanguages(tracks, artistGenres, filters.language);
   }
 

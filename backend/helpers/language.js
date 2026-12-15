@@ -230,13 +230,17 @@ async function resolveLanguages(tracks, artistGenres, settings) {
 
 /** Pure rule used by checkTrack. */
 function checkLanguage(info, settings) {
-  if (!settings || !settings.enabled || !(settings.allowed || []).length) return null;
+  const allowed = (settings && settings.allowed) || [];
+  const blocked = (settings && settings.blocked) || [];
+  if (!settings || !settings.enabled || (!allowed.length && !blocked.length)) return null;
   if (!info || info.pending) return null; // not looked up yet, decide tomorrow
   if (info.lang === 'instrumental') return null;
   if (!info.lang) {
-    return settings.unknown === 'drop' ? 'language unknown' : null;
+    // an exclude-only list can't judge an unknown song, so it is kept
+    return allowed.length && settings.unknown === 'drop' ? 'language unknown' : null;
   }
-  if (!settings.allowed.includes(info.lang)) {
+  if (blocked.includes(info.lang)) return `language ${info.lang} excluded (${info.source})`;
+  if (allowed.length && !allowed.includes(info.lang)) {
     return `language ${info.lang} (${info.source})`;
   }
   return null;
