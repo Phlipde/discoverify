@@ -11,6 +11,7 @@ const LINKS = [
   { to: '/preview', label: 'Preview' },
   { to: '/options', label: 'Sound' },
   { to: '/stats', label: 'Stats' },
+  { to: '/moods', label: 'Moods' },
   { to: '/skipped', label: 'Skipped' },
 ];
 
