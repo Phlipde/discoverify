@@ -5,7 +5,8 @@ const fs = require('fs');
 
 const UserController = require('../controllers/userController');
 const { filterTracks, trackSummary } = require('./playlistFilter');
-const { getCandidates, loadTracks } = require('./recommendations');
+const { getCandidates, loadTracks, hydrateTracks } = require('./recommendations');
+const { checkTrack } = require('./trackFilter');
 const { listenbrainzSeedTracks } = require('./similarSources');
 const { radarTrackIds } = require('./releaseRadar');
 const { decryptUserId } = require('./userIdCrypto');
@@ -302,11 +303,14 @@ class SpotifyHelper {
       ? taste.pickRandom((user.taste && user.taste.skipped) || [], 5)
       : [];
     const { explain } = opts;
+    // lazy: candidates are light objects from ReccoBeats; only the songs that
+    // end up in the playlist are loaded in full from Spotify (see below)
     const candidates = await getCandidates(options, seeds, accessToken, {
       negativeSeeds,
       explain,
       noShuffle: opts.noShuffle,
       user,
+      lazy: true,
     });
 
     const filtered = await filterTracks(user, candidates, accessToken);
@@ -354,9 +358,13 @@ class SpotifyHelper {
       else fresh.push(t);
     });
 
-    const chosen = [...fresh, ...yesterday, ...older, ...likedTracks].slice(
-      0,
-      PLAYLIST_SIZE
+    const chosen = await this.hydrateChosen(
+      [...fresh, ...yesterday, ...older, ...likedTracks],
+      PLAYLIST_SIZE,
+      accessToken,
+      blocked,
+      summaries,
+      (user.filters && user.filters.toObject ? user.filters.toObject() : user.filters) || {}
     );
     if (explain) {
       const known = await this.knownArtists(user, accessToken);
@@ -399,6 +407,32 @@ class SpotifyHelper {
     };
 
     return chosen.map((t) => t.uri);
+  }
+
+  /**
+   * Takes the first `size` tracks of the ordered list in full Spotify form.
+   * Light tracks are loaded now (one request each, only for songs that would
+   * really be chosen) and checked against the album-name audiobook pattern,
+   * which needs the album; rejected ones are replaced by the next in line.
+   */
+  static async hydrateChosen(ordered, size, accessToken, blocked, summaries, userFilters = {}) {
+    const chosen = [];
+    let next = 0;
+    while (chosen.length < size && next < ordered.length) {
+      const batch = ordered.slice(next, next + (size - chosen.length));
+      next += batch.length;
+      const full = await hydrateTracks(batch, accessToken);
+      for (const t of full) {
+        const verdict = t.album ? checkTrack(t, { blockAudiobookPatterns: userFilters.blockAudiobookPatterns }) : { blocked: false };
+        if (verdict.blocked) {
+          blocked.push({ track: trackSummary(t), reason: verdict.reason });
+        } else {
+          chosen.push(t);
+          summaries.set(t.uri, trackSummary(t));
+        }
+      }
+    }
+    return chosen;
   }
 
   static async updatePlaylistTracks(playlistId, tracks, accessToken) {
