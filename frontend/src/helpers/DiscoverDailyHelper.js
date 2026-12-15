@@ -143,6 +143,18 @@ class DiscoverDailyHelper {
     });
   }
 
+  static updateListenbrainz(userId, refreshToken, listenbrainz) {
+    return DiscoverDailyHelper.authedPost('updateListenbrainz', userId, refreshToken, {
+      listenbrainz,
+    });
+  }
+
+  static testListenbrainz(userId, refreshToken, listenbrainz) {
+    return DiscoverDailyHelper.authedPost('testListenbrainz', userId, refreshToken, {
+      listenbrainz,
+    });
+  }
+
   static blockArtist(userId, refreshToken, artist) {
     return DiscoverDailyHelper.authedPost('blockArtist', userId, refreshToken, {
       artist,

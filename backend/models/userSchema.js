@@ -54,6 +54,8 @@ const defaults = () => ({
   ratings: {},
   // "more like this" playlist: { playlistId, seed, builtAt, count }
   bonus: { playlistId: null },
+  // ListenBrainz: token is stored encrypted (helpers/secretBox) and never sent out
+  listenbrainz: { username: '', token: '', useAsSeed: false },
   taste: emptyTaste(),
   archive: { playlistId: null, lastArchivedAt: null, lastCount: 0 },
   // [{ id, name, playlistId, playlistOptions, recentTracks, recentlyBlocked, lastRun }]
