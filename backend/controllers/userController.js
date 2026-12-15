@@ -16,6 +16,7 @@ const { LANGUAGES } = require('../helpers/language');
 const { sanitizeCountry } = require('../helpers/country');
 const { configured: mailConfigured } = require('../helpers/mailer');
 const secretBox = require('../helpers/secretBox');
+const { clampShare } = require('../helpers/deepCuts');
 
 class UserController {
   static async subscribeUser(userId, refreshToken, options, extra = {}) {
@@ -180,6 +181,10 @@ class UserController {
       learning: f.learning !== false,
       releaseRadar: f.releaseRadar !== false,
       archive: ['daily', 'weekly', 'off'].includes(f.archive) ? f.archive : 'daily',
+      deepCuts: {
+        enabled: !!(f.deepCuts && f.deepCuts.enabled),
+        share: clampShare(f.deepCuts && f.deepCuts.share),
+      },
       geminiCurator: UserController.sanitizeCurator(f.geminiCurator),
     };
   }
