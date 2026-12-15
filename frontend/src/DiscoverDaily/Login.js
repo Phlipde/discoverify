@@ -15,7 +15,7 @@ const DiscoverDailyLogin = () => {
   }, []);
 
   const covers = useMemo(
-    () => Array.from({ length: 12 }, () => images[Math.floor(Math.random() * images.length)]),
+    () => Array.from({ length: 16 }, () => images[Math.floor(Math.random() * images.length)]),
     []
   );
 
@@ -35,10 +35,15 @@ const DiscoverDailyLogin = () => {
           </button>
         </div>
       </div>
-      <div className="dd-landing-mosaic" aria-hidden="true">
-        {covers.map((src, i) => (
-          // eslint-disable-next-line react/no-array-index-key
-          <img key={i} src={src} alt="" loading="lazy" />
+      <div className="discoverDailyRightColumn" aria-hidden="true">
+        {[0, 4, 8, 12].map((x, index) => (
+          <div key={x} className={`imageRow imageRow${index}`}>
+            {[0, 1, 2, 3].map((c) => (
+              <div key={c} className={`imageCol imageCol${c}`}>
+                <img src={covers[x + c]} alt="" />
+              </div>
+            ))}
+          </div>
         ))}
       </div>
     </div>

@@ -210,15 +210,24 @@ class DiscoverDaily extends Component {
     this.setState({ submitting: false });
   }
 
-  render() {
-    const imageIndexes = [...this.state.imageIndexes].slice(0, 12);
-    const mosaic = (
-      <div className="dd-landing-mosaic" aria-hidden="true">
-        {imageIndexes.map((idx) => (
-          <img key={idx} src={images[idx]} alt="" loading="lazy" />
+  coverWall(indexes) {
+    return (
+      <div className="discoverDailyRightColumn" aria-hidden="true">
+        {[0, 4, 8, 12].map((x, index) => (
+          <div key={x} className={`imageRow imageRow${index}`}>
+            {[0, 1, 2, 3].map((c) => (
+              <div key={c} className={`imageCol imageCol${c}`}>
+                <img src={images[indexes[x + c]]} alt="" />
+              </div>
+            ))}
+          </div>
         ))}
       </div>
     );
+  }
+
+  render() {
+    const imageIndexes = [...this.state.imageIndexes];
 
     let content;
     if (this.state.loading) {
@@ -303,7 +312,7 @@ class DiscoverDaily extends Component {
           </h1>
           {content}
         </div>
-        {mosaic}
+        {this.coverWall(imageIndexes)}
       </div>
     );
   }

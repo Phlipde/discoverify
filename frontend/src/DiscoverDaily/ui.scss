@@ -173,13 +173,14 @@ body {
 // ---- Landing / login ------------------------------------------------------
 .dd-landing {
     min-height: 100vh;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    display: flex;
     background: var(--dd-bg);
     color: var(--dd-text);
     font-family: 'Gotham', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
     &-text {
+        flex: 1 1 auto;
+        min-width: 0;
         padding: 48px clamp(20px, 6vw, 80px);
         display: flex;
         flex-direction: column;
@@ -193,15 +194,6 @@ body {
     .dd-landing-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
     .spotify-button.big { font-size: 1.1rem !important; padding: 14px 28px !important; }
 
-    &-mosaic {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        align-content: center;
-        gap: 6px;
-        padding: 16px;
-        overflow: hidden;
-        img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; background: var(--dd-surface-2); }
-    }
 }
 
 .dd-btn-ghost { color: var(--dd-text) !important; }
@@ -219,12 +211,14 @@ body {
 }
 
 @media (max-width: 860px) {
-    .dd-landing { grid-template-columns: 1fr; }
-    .dd-landing-mosaic { order: -1; grid-template-columns: repeat(4, 1fr); max-height: 28vh; padding: 8px; }
-    .dd-landing-mosaic img:nth-child(n + 5) { display: none; }
     .dd-landing-text { padding: 28px 20px 48px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
 }
+
+// Old cover wall (flush squares, right edge) inside the new landing layout.
+.dd-landing .discoverDailyRightColumn { flex: none; height: 100vh; overflow: hidden; }
+.dd-landing .imageRow { display: flex; }
+.dd-landing .imageCol img { display: block; height: 100%; object-fit: cover; background: var(--dd-surface-2); }
