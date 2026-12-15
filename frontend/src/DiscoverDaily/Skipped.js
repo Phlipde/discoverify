@@ -3,8 +3,6 @@ import React, { useEffect, useState } from 'react';
 import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 
-import Shell from './Shell';
-
 import './discoverDaily.scss';
 
 const box = {
@@ -62,13 +60,11 @@ export default function DiscoverDailySkipped() {
         setKind(key);
       }}
       style={{
-        background: kind === key ? '#1db954' : '#2a2a2a',
+        background: kind === key ? '#1db954' : '#333',
         border: 'none',
-        borderRadius: 999,
-        color: kind === key ? '#000' : '#fff',
-        fontWeight: kind === key ? 700 : 400,
-        padding: '6px 14px',
-        minHeight: 32,
+        borderRadius: 12,
+        color: '#fff',
+        padding: '2px 12px',
         fontSize: 13,
         marginRight: 6,
         marginBottom: 6,
@@ -84,8 +80,19 @@ export default function DiscoverDailySkipped() {
   const all = Object.values(counts).reduce((a, b) => a + b, 0);
 
   return (
-    <Shell title="Übersprungen" lead="Songs, die beim Update aussortiert wurden, und warum." error={error}>
-      <div>
+    <div className="DiscoverDailyMain" style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}>
+      <div style={{ maxWidth: 900, margin: '0 auto' }}>
+        <h2 style={{ color: '#fff', textAlign: 'left' }}>Übersprungen</h2>
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = `${window.location.origin}/filters`;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Zurück
+        </button>
+        {error ? <p style={{ color: '#ff6b6b', textAlign: 'left' }}>{error}</p> : null}
         <div style={box}>
           <p style={small}>
             Songs, die bei den letzten Updates aussortiert wurden, mit Grund (max. {(data && data.cap) || 2000}).
@@ -96,8 +103,8 @@ export default function DiscoverDailySkipped() {
           </div>
         </div>
         <div style={box}>
-          {!data && !error ? <CircularProgress className="loadingCircle" /> : null}
-          {data && data.items.length === 0 ? <p style={small}>Nichts übersprungen. Sobald ein Update Songs aussortiert, erscheinen sie hier mit Grund.</p> : null}
+          {!data ? <CircularProgress /> : null}
+          {data && data.items.length === 0 ? <p style={small}>Nichts übersprungen.</p> : null}
           {data
             ? data.items.map((t) => (
                 <div key={`${t.trackId}-${t.reason}`} style={{ padding: '6px 0', borderBottom: '1px solid #262626', fontSize: 14 }}>
@@ -117,14 +124,14 @@ export default function DiscoverDailySkipped() {
           {data ? (
             <div style={{ marginTop: 12 }}>
               <button
-                className="dd-btn-ghost"
+                className="btn btn-primary spotify-button"
                 disabled={offset === 0}
                 onClick={() => setOffset(Math.max(0, offset - PAGE))}
               >
                 Zurück
               </button>{' '}
               <button
-                className="dd-btn-ghost"
+                className="btn btn-primary spotify-button"
                 disabled={offset + PAGE >= data.total}
                 onClick={() => setOffset(offset + PAGE)}
               >
@@ -137,6 +144,6 @@ export default function DiscoverDailySkipped() {
           ) : null}
         </div>
       </div>
-    </Shell>
+    </div>
   );
 }

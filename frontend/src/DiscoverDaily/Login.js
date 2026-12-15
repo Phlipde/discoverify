@@ -1,46 +1,90 @@
-import React, { useEffect, useMemo } from 'react';
+/* eslint-disable react/button-has-type */
+import React, { useEffect } from 'react';
+import Row from 'react-bootstrap/Row';
+import Col from 'react-bootstrap/Col';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import { images } from './images';
+import github from '../images/githubLight.png';
 
 import './discoverDaily.scss';
 
 const DiscoverDailyLogin = () => {
   const sendLoginRedirect = () => {
-    window.location = SpotifyHelper.getOAuthCodeUrl(getRedirectUri());
+    window.location = SpotifyHelper.getOAuthCodeUrl(
+      getRedirectUri()
+    );
   };
 
-  // Trigger Spotify login immediately on mount.
+  // AUTO-REDIRECT: Trigger Spotify login immediately on mount
   useEffect(() => {
     sendLoginRedirect();
   }, []);
 
-  const covers = useMemo(
-    () => Array.from({ length: 12 }, () => images[Math.floor(Math.random() * images.length)]),
-    []
-  );
-
   return (
-    <div className="dd-landing">
-      <div className="dd-landing-text">
-        <h1>
-          Discover Weekly…
-          <span>but daily.</span>
-        </h1>
-        <p className="dd-landing-sub" role="status">
-          Du wirst zu Spotify weitergeleitet, um dein Konto zu verbinden.
-        </p>
-        <div className="dd-landing-actions">
-          <button type="button" className="spotify-button big" onClick={sendLoginRedirect}>
-            Mit Spotify anmelden
-          </button>
-        </div>
-      </div>
-      <div className="dd-landing-mosaic" aria-hidden="true">
-        {covers.map((src, i) => (
-          // eslint-disable-next-line react/no-array-index-key
-          <img key={i} src={src} alt="" loading="lazy" />
-        ))}
-      </div>
+    <div className="DiscoverDailyMain">
+      <Row style={{ width: '100%', margin: '0' }}>
+        <Col style={{ width: '100%', margin: '0' }}>
+          <Col className="discoverDailyLeftColumn">
+            <Row style={{ width: '90%', marginLeft: '4%' }}>
+              <h1 style={{ margin: '0' }}>Discover Weekly...</h1>
+              <h1 style={{ margin: '0 0 3% 0' }}>But Daily</h1>
+              <h3>
+                Redirecting to Spotify to verify your account connection...
+              </h3>
+              <button
+                className="btn btn-primary spotify-button"
+                onClick={sendLoginRedirect}
+              >
+                Login with Spotify
+              </button>
+            </Row>
+          </Col>
+          <Col className="discoverDailyRightColumn">
+            {[0, 4, 8, 12].map((x, index) => (
+              <Row className={`imageRow imageRow${index}`} key={`row${index}`}>
+                <Col className={`imageCol imageCol${0}`} key={`col${x}`}>
+                  <img
+                    src={images[Math.floor(Math.random() * images.length)]}
+                    alt="albumImage"
+                  />
+                </Col>
+                <Col className={`imageCol imageCol${1}`} key={`col${x + 1}`}>
+                  <img
+                    src={images[Math.floor(Math.random() * images.length)]}
+                    alt="albumImage"
+                  />
+                </Col>
+                <Col className={`imageCol imageCol${2}`} key={`col${x + 2}`}>
+                  <img
+                    src={images[Math.floor(Math.random() * images.length)]}
+                    alt="albumImage"
+                  />
+                </Col>
+                <Col className={`imageCol imageCol${3}`} key={`col${x + 3}`}>
+                  <img
+                    src={images[Math.floor(Math.random() * images.length)]}
+                    alt="albumImage"
+                  />
+                </Col>
+              </Row>
+            ))}
+          </Col>
+        </Col>
+      </Row>
+      <Row style={{ position: 'absolute', left: '15px', bottom: '0' }}>
+        <a
+          href="https://github.com/ethanzohar/discoverify"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <img
+            src={github}
+            alt="github"
+            width="5%"
+            style={{ margin: '10px' }}
+          />
+        </a>
+      </Row>
     </div>
   );
 };

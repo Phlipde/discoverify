@@ -1,9 +1,8 @@
 /* eslint-disable react/button-has-type */
 import React, { useEffect, useState } from 'react';
+import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import ServerSettings from './ServerSettings';
-
-import Shell from './Shell';
 
 import './discoverDaily.scss';
 
@@ -113,12 +112,28 @@ export default function DiscoverDailyAdmin() {
   };
 
   if (!data) {
-    return <Shell title="Admin" loading={!data} error={error} />;
+    return (
+      <div className="DiscoverDailyMain" style={{ padding: 40, color: '#fff' }}>
+        {error || <CircularProgress />}
+      </div>
+    );
   }
 
   return (
-    <Shell title="Admin" lead="Updates, Nutzer und Server-Einstellungen." width={1000} message={message} error={error}>
-      <div>
+    <div className="DiscoverDailyMain" style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}>
+      <div style={{ maxWidth: 1000, margin: '0 auto' }}>
+        <h2 style={{ color: '#fff', textAlign: 'left' }}>Admin</h2>
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = window.location.origin;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Back
+        </button>
+        {message ? <p style={{ color: '#1db954', textAlign: 'left' }}>{message}</p> : null}
+        {error ? <p style={{ color: '#ff6b6b', textAlign: 'left' }}>{error}</p> : null}
 
         <div style={box}>
           <h4>Manual update</h4>
@@ -206,6 +221,6 @@ export default function DiscoverDailyAdmin() {
           </button>
         </div>
       </div>
-    </Shell>
+    </div>
   );
 }
