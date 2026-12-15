@@ -237,11 +237,27 @@ async function tracksForArtists(artistIds, accessToken) {
   return ids;
 }
 
-async function loadTracks(ids, accessToken) {
+// Spotify removed the batch track endpoint, so every candidate is one request.
+// A preview, a comparison and the daily run all load mostly the same tracks,
+// so keep them for a while instead of asking again.
+const TRACK_TTL_MS = 6 * 3600 * 1000;
+const TRACK_CACHE_MAX = 3000;
+const trackCache = new Map(); // id -> { at, track }
+
+async function loadTracks(ids, accessToken, now = Date.now()) {
   const tracks = [];
   for (const id of ids) {
+    const hit = trackCache.get(id);
+    if (hit && now - hit.at < TRACK_TTL_MS) {
+      tracks.push(hit.track);
+      continue;
+    }
     const res = await spotify(`https://api.spotify.com/v1/tracks/${id}`, accessToken);
-    if (res.ok && res.body && res.body.id) tracks.push(res.body);
+    if (res.ok && res.body && res.body.id) {
+      if (trackCache.size >= TRACK_CACHE_MAX) trackCache.delete(trackCache.keys().next().value);
+      trackCache.set(id, { at: now, track: res.body });
+      tracks.push(res.body);
+    }
   }
   return tracks;
 }
