@@ -80,6 +80,7 @@ export default function DiscoverDailyPreview() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [progress, setProgress] = useState('');
 
   const profileSettings = (s, id) => {
     if (!s) return null;
@@ -109,6 +110,7 @@ export default function DiscoverDailyPreview() {
 
   const run = async (label, fn) => {
     setBusy(label);
+    setProgress('');
     setError('');
     setMessage('');
     try {
@@ -132,7 +134,7 @@ export default function DiscoverDailyPreview() {
 
   const doPreview = () =>
     run('preview', async () => {
-      const res = await DiscoverDailyHelper.preview(user.userId, user.refreshToken, profileId, null);
+      const res = await DiscoverDailyHelper.runPreview(user.userId, user.refreshToken, profileId, null, setProgress);
       setResult(res.preview);
     });
 
@@ -140,7 +142,7 @@ export default function DiscoverDailyPreview() {
     run('compare', async () => {
       const o = changes();
       if (!o) throw new Error('Change a slider first.');
-      const res = await DiscoverDailyHelper.preview(user.userId, user.refreshToken, profileId, o);
+      const res = await DiscoverDailyHelper.runPreview(user.userId, user.refreshToken, profileId, o, setProgress);
       setResult(res.preview);
     });
 
@@ -227,8 +229,14 @@ export default function DiscoverDailyPreview() {
             </select>
           </label>{' '}
           <button style={smallBtn} disabled={!!busy} onClick={doPreview}>
-            {busy === 'preview' ? 'Working… (up to a minute)' : "Preview today's playlist"}
+            {busy === 'preview' ? 'Working…' : "Preview today's playlist"}
           </button>
+          {busy === 'preview' || busy === 'compare' ? (
+            <p style={{ ...small, marginTop: 8 }}>
+              <CircularProgress size={14} style={{ color: '#1db954', marginRight: 8, verticalAlign: 'middle' }} />
+              {progress || 'Gestartet'} (can take a few minutes)
+            </p>
+          ) : null}
         </div>
 
         <div style={box}>
@@ -264,7 +272,7 @@ export default function DiscoverDailyPreview() {
             );
           })}
           <button style={smallBtn} disabled={!!busy || !dirty} onClick={doCompare}>
-            {busy === 'compare' ? 'Comparing… (up to two minutes)' : 'Compare with current settings'}
+            {busy === 'compare' ? 'Comparing…' : 'Compare with current settings'}
           </button>
           <button style={smallBtn} disabled={!!busy || !dirty} onClick={doApply}>
             Apply these settings

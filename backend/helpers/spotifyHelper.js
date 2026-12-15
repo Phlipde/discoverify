@@ -10,6 +10,7 @@ const { radarTrackIds } = require('./releaseRadar');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 const history = require('./historyStore');
+const skipLog = require('./skipLog');
 const taste = require('./taste');
 const { notify } = require('./notifier');
 const archive = require('./archive');
@@ -373,7 +374,10 @@ class SpotifyHelper {
       explain.candidateCount = candidates.length;
     }
     chosen.forEach((t) => taken.add(t.id));
-    if (!dryRun) history.record(user.userId, profileKey, chosen);
+    if (!dryRun) {
+      history.record(user.userId, profileKey, chosen);
+      skipLog.record(user.userId, profileKey, blocked);
+    }
 
     target.recentTracks = chosen
       .map((t) => summaries.get(t.uri))

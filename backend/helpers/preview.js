@@ -103,16 +103,19 @@ async function fixedSeeds(user, options, accessToken, seedTarget) {
  * @param {object} overrides  optional {playlistOptions, discovery, seedSource}
  *   to compare against the current settings
  */
-async function preview(user, userId, profileId, accessToken, overrides = null) {
+async function preview(user, userId, profileId, accessToken, overrides = null, onProgress = () => {}) {
   const profile = findTarget(user, profileId);
   const options = profile.target.playlistOptions || user.playlistOptions;
+  onProgress('Playlist wird geladen');
   const playlist = await SpotifyHelper.getPlaylist(userId, profile.target.playlistId, accessToken);
   const inPlaylist = playlist ? SpotifyHelper.getPlaylistTrackIds(playlist) : new Set();
 
   // the same seeds for both runs, so only the settings differ
   const seedTarget = { ...profile.target, ...(overrides && overrides.seedSource ? { seedSource: overrides.seedSource } : {}) };
+  onProgress('Seeds werden ermittelt');
   const seeds = await fixedSeeds(user, options, accessToken, seedTarget);
 
+  onProgress(overrides ? 'Aktuelle Einstellungen werden berechnet (1/2)' : 'Empfehlungen werden gesucht und gefiltert');
   const current = await runOnce(user, userId, profileId, accessToken, seeds, null, inPlaylist);
   const seedTracks = (await loadTracks(current.seedIds, accessToken)).map(trackSummary);
   const result = { profile: profile.name, seeds: seedTracks, current };
@@ -122,6 +125,7 @@ async function preview(user, userId, profileId, accessToken, overrides = null) {
     if (overrides.seedSource) {
       changedSeeds = await fixedSeeds(user, options, accessToken, seedTarget);
     }
+    onProgress('Geänderte Einstellungen werden berechnet (2/2)');
     const changed = await runOnce(user, userId, profileId, accessToken, changedSeeds, overrides, inPlaylist);
     const before = new Set(current.tracks.map((t) => t.id));
     const after = new Set(changed.tracks.map((t) => t.id));
@@ -132,6 +136,7 @@ async function preview(user, userId, profileId, accessToken, overrides = null) {
       kept: changed.tracks.filter((t) => before.has(t.id)).length,
     };
   }
+  onProgress('Fertig');
   return result;
 }
 
