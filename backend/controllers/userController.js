@@ -16,6 +16,7 @@ const { LANGUAGES } = require('../helpers/language');
 const { sanitizeCountry } = require('../helpers/country');
 const { configured: mailConfigured } = require('../helpers/mailer');
 const secretBox = require('../helpers/secretBox');
+const { clampShare } = require('../helpers/deepCuts');
 
 class UserController {
   static async subscribeUser(userId, refreshToken, options, extra = {}) {
@@ -125,7 +126,10 @@ class UserController {
       playlistOptions: obj.playlistOptions,
       seedSource: obj.seedSource || { type: 'top', playlistId: null },
       discovery: typeof obj.discovery === 'number' ? obj.discovery : 50,
-      features: obj.features,
+      features: {
+        ...obj.features,
+        geminiCurator: UserController.sanitizeCurator(obj.features && obj.features.geminiCurator),
+      },
       taste: {
         lastLearnedAt: t.lastLearnedAt || null,
         likedArtists: scores.filter((v) => v > 0).length,
@@ -163,6 +167,14 @@ class UserController {
     };
   }
 
+  static sanitizeCurator(c) {
+    const n = Math.round(Number(c && c.count));
+    return {
+      enabled: !!(c && c.enabled),
+      count: Number.isFinite(n) ? Math.max(10, Math.min(50, n)) : 30,
+    };
+  }
+
   static sanitizeFeatures(input, current) {
     const f = { ...(current || {}), ...(input || {}) };
     return {
@@ -171,6 +183,11 @@ class UserController {
       releaseRadar: f.releaseRadar !== false,
       moods: f.moods === true,
       archive: ['daily', 'weekly', 'off'].includes(f.archive) ? f.archive : 'daily',
+      deepCuts: {
+        enabled: !!(f.deepCuts && f.deepCuts.enabled),
+        share: clampShare(f.deepCuts && f.deepCuts.share),
+      },
+      geminiCurator: UserController.sanitizeCurator(f.geminiCurator),
     };
   }
 
