@@ -48,6 +48,10 @@ test('getTracks applies blocklist, genre and audiobook filters', async () => {
   assert.match(reasons.ab1, /audiobook/);
   assert.match(reasons.bl1, /blocked artist/);
   assert.match(reasons.hs1, /hörspiel/);
+  const logged = require('../helpers/skipLog').list('enc');
+  assert.strictEqual(logged.total, user.recentlyBlocked.length);
+  assert.strictEqual(logged.counts.blocked_artist, 1);
+  assert.ok(logged.items.some((i) => i.trackId === 'ab1' && i.kind === 'audiobook' && i.name));
   assert.ok(calls.some((u) => u.includes('/me/library/contains?uris=spotify%3Atrack%3Aok1')));
   const recco = calls.find((u) => u.includes('api.reccobeats.com'));
   assert.match(recco, /seeds=seed/);

@@ -37,12 +37,13 @@ export default function DiscoverDailyAdmin() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const call = async (action, body, label) => {
+  const call = async (action, body, label, afterStart) => {
     setBusy(label || action);
     setMessage('');
     setError('');
     try {
-      return await DiscoverDailyHelper.admin(action, me.userId, me.refreshToken, body);
+      const res = await DiscoverDailyHelper.admin(action, me.userId, me.refreshToken, body);
+      return afterStart ? await afterStart(res) : res;
     } catch (e) {
       setError(e.message);
       return null;
@@ -70,7 +71,9 @@ export default function DiscoverDailyAdmin() {
   };
 
   const updateOne = async (u) => {
-    const res = await call('update', { target: u.spotifyId }, `update-${u.spotifyId}`);
+    const res = await call('update', { target: u.spotifyId }, `update-${u.spotifyId}`, async (started) =>
+      DiscoverDailyHelper.pollJob('admin/update/status', started.jobId, me.userId, me.refreshToken)
+    );
     if (!res) return;
     setData(res);
     const run = res.run || {};

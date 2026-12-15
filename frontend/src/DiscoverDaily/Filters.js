@@ -422,6 +422,15 @@ export default function DiscoverDailyFilters() {
           style={{ marginBottom: 16 }}
         >
           Dry run
+        </button>{' '}
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = `${window.location.origin}/skipped`;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Übersprungen
         </button>
         {message ? <p style={{ color: '#1db954' }}>{message}</p> : null}
 
