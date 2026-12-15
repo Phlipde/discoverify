@@ -125,7 +125,10 @@ class UserController {
       playlistOptions: obj.playlistOptions,
       seedSource: obj.seedSource || { type: 'top', playlistId: null },
       discovery: typeof obj.discovery === 'number' ? obj.discovery : 50,
-      features: obj.features,
+      features: {
+        ...obj.features,
+        geminiCurator: UserController.sanitizeCurator(obj.features && obj.features.geminiCurator),
+      },
       taste: {
         lastLearnedAt: t.lastLearnedAt || null,
         likedArtists: scores.filter((v) => v > 0).length,
@@ -162,6 +165,14 @@ class UserController {
     };
   }
 
+  static sanitizeCurator(c) {
+    const n = Math.round(Number(c && c.count));
+    return {
+      enabled: !!(c && c.enabled),
+      count: Number.isFinite(n) ? Math.max(10, Math.min(50, n)) : 30,
+    };
+  }
+
   static sanitizeFeatures(input, current) {
     const f = { ...(current || {}), ...(input || {}) };
     return {
@@ -169,6 +180,7 @@ class UserController {
       learning: f.learning !== false,
       releaseRadar: f.releaseRadar !== false,
       archive: ['daily', 'weekly', 'off'].includes(f.archive) ? f.archive : 'daily',
+      geminiCurator: UserController.sanitizeCurator(f.geminiCurator),
     };
   }
 

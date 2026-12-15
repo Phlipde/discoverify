@@ -65,6 +65,8 @@ const defaults = () => ({
     archive: 'daily',
     // new releases of artists you like get a slot in the main playlist
     releaseRadar: true,
+    // Gemini suggests extra songs (needs the server's GEMINI_API_KEY); count 10-50
+    geminiCurator: { enabled: false, count: 30 },
   },
   // thumbs from the app: { trackId: { r: 1|-1, at, name, artists } }
   ratings: {},
