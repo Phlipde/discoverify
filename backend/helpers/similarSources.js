@@ -7,6 +7,7 @@
 // username (token optional), Last.fm needs LASTFM_API_KEY (paid Pro now).
 const fetch = require('node-fetch');
 const logger = require('./logger');
+const settings = require('./settings');
 const secretBox = require('./secretBox');
 
 const LB_API = 'https://api.listenbrainz.org/1';
@@ -100,7 +101,7 @@ async function lbSimilar(seeds, user) {
 }
 
 async function lastfmSimilar(seeds) {
-  const key = process.env.LASTFM_API_KEY;
+  const key = settings.get('LASTFM_API_KEY');
   const out = [];
   if (!key) return out;
   try {
@@ -125,7 +126,7 @@ async function lastfmSimilar(seeds) {
 }
 
 const SOURCES = [
-  { id: 'lastfm', enabled: () => !!process.env.LASTFM_API_KEY, similar: (seeds) => lastfmSimilar(seeds) },
+  { id: 'lastfm', enabled: () => !!settings.get('LASTFM_API_KEY'), similar: (seeds) => lastfmSimilar(seeds) },
   { id: 'listenbrainz', enabled: (user) => !!lbConfig(user).username, similar: lbSimilar },
 ];
 

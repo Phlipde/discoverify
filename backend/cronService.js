@@ -7,10 +7,9 @@ const SpotifyHelper = require('./helpers/spotifyHelper');
 const logger = require('./helpers/logger');
 const { notify } = require('./helpers/notifier');
 const weeklyMail = require('./helpers/weeklyMail');
+const settings = require('./helpers/settings');
 
-const job = new CronJob(
-  process.env.CRON_SCHEDULE || '00 00 06 * * *',
-  async function () {
+async function run() {
     const start = Date.now();
     let users = [];
     try {
@@ -52,11 +51,28 @@ const job = new CronJob(
       },
       `Cron run complete — ${users.length} users processed`
     );
-  },
-  null,
-  true,
-  process.env.TZ || 'Europe/Berlin'
-);
-job.start();
+}
+
+let job = null;
+function schedule() {
+  if (job) job.stop();
+  try {
+    job = new CronJob(
+      settings.get('CRON_SCHEDULE') || '00 00 06 * * *',
+      run,
+      null,
+      true,
+      settings.get('TZ') || 'Europe/Berlin'
+    );
+  } catch (e) {
+    logger.error({ event: 'cron_schedule_invalid', err: e.message }, 'Invalid cron schedule, using default');
+    job = new CronJob('00 00 06 * * *', run, null, true, 'Europe/Berlin');
+  }
+}
+schedule();
+// saving a new schedule on /admin takes effect without a restart
+settings.events.on('change', (keys) => {
+  if (keys.includes('CRON_SCHEDULE') || keys.includes('TZ')) schedule();
+});
 
 logger.info({ event: 'cron_service_started' }, 'Cron service started');
