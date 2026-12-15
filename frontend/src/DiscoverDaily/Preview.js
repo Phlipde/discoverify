@@ -7,6 +7,8 @@ import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import SliderInfo from '../components/SliderInfo';
 import SLIDER_INFO, { SLIDER_ORDER } from '../helpers/sliderInfo';
 
+import Shell from './Shell';
+
 import './discoverDaily.scss';
 
 const box = {
@@ -173,11 +175,7 @@ export default function DiscoverDailyPreview() {
     });
 
   if (!state || !draft) {
-    return (
-      <div className="DiscoverDailyMain" style={{ padding: 40, color: '#fff' }}>
-        {error || <CircularProgress />}
-      </div>
-    );
+    return <Shell title="Vorschau" loading={!state && draft} error={error} />;
   }
 
   const cur = profileSettings(state, profileId);
@@ -187,20 +185,8 @@ export default function DiscoverDailyPreview() {
   const addedIds = new Set(((result && result.diff && result.diff.added) || []).map((t) => t.id));
 
   return (
-    <div className="DiscoverDailyMain" style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}>
-      <div style={{ maxWidth: 900, margin: '0 auto' }}>
-        <h2 style={{ color: '#fff', textAlign: 'left' }}>Dry run</h2>
-        <button
-          className="btn btn-primary spotify-button"
-          onClick={() => {
-            window.location = `${window.location.origin}/filters`;
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          Back
-        </button>
-        {message ? <p style={{ color: '#1db954', textAlign: 'left' }}>{message}</p> : null}
-        {error ? <p style={{ color: '#ff6b6b', textAlign: 'left' }}>{error}</p> : null}
+    <Shell title="Vorschau (Dry run)" lead="Zeigt, was die Playlist heute enthalten würde und warum, ohne Spotify oder den Verlauf anzufassen." message={message} error={error}>
+      <div>
 
         <div style={box}>
           <p style={small}>
@@ -333,6 +319,6 @@ export default function DiscoverDailyPreview() {
           </>
         ) : null}
       </div>
-    </div>
+    </Shell>
   );
 }
