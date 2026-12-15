@@ -103,3 +103,32 @@ test('admin routes: only ADMIN_USERID with its own token', async () => {
   assert.strictEqual(r.body.isAdmin, true);
   delete process.env.ADMIN_USERID;
 });
+
+test('mail rating link: GET only confirms, POST rates, forged token is refused', async () => {
+  const history = require('../helpers/historyStore');
+  const tok = require('../helpers/ratingToken');
+  history.record(encryptUserId('me'), 'main', [{ id: 'mt1', uri: 'spotify:track:mt1', name: 'Mail Song', artists: [{ id: 'mar', name: 'Mail Artist' }] }]);
+  const t = tok.createRatingToken('me', 'mt1', -1);
+
+  const page = await fetch(`${base}/mail/rate?t=${t}`);
+  assert.strictEqual(page.status, 200);
+  assert.match(await page.text(), /Mail Song/);
+  let user = await UserModel.findOne({ refreshToken: 'rt-me' });
+  assert.ok(!(user.ratings || {}).mt1, 'opening the link must not rate');
+
+  const done = await fetch(`${base}/mail/rate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ t }),
+  });
+  assert.strictEqual(done.status, 200);
+  user = await UserModel.findOne({ refreshToken: 'rt-me' });
+  assert.strictEqual(user.ratings.mt1.r, -1);
+
+  const bad = await fetch(`${base}/mail/rate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ t: `${t}x` }),
+  });
+  assert.strictEqual(bad.status, 400);
+});

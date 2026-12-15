@@ -143,6 +143,16 @@ class DiscoverDailyHelper {
     });
   }
 
+  static updateMail(userId, refreshToken, mail) {
+    return DiscoverDailyHelper.authedPost('updateMail', userId, refreshToken, {
+      mail,
+    });
+  }
+
+  static sendTestMail(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('sendTestMail', userId, refreshToken);
+  }
+
   static updateListenbrainz(userId, refreshToken, listenbrainz) {
     return DiscoverDailyHelper.authedPost('updateListenbrainz', userId, refreshToken, {
       listenbrainz,

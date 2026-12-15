@@ -23,6 +23,11 @@
   <Config Name="Telegram bot token" Target="TELEGRAM_BOT_TOKEN" Default="" Mode="" Description="Optional: alerts via Telegram (needs chat id too)" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Telegram chat id" Target="TELEGRAM_CHAT_ID" Default="" Mode="" Description="Optional: chat that receives the alerts" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Webhook URL" Target="WEBHOOK_URL" Default="" Mode="" Description="Optional: receives JSON {title, message} on failures" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="SMTP host" Target="SMTP_HOST" Default="" Mode="" Description="Optional: mail server for the weekly mail, e.g. smtp.gmx.net" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="SMTP port" Target="SMTP_PORT" Default="587" Mode="" Description="587 (STARTTLS) or 465 (SSL)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="SMTP user" Target="SMTP_USER" Default="" Mode="" Description="Login of the mail account" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="SMTP password" Target="SMTP_PASS" Default="" Mode="" Description="Password or app password of the mail account" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Mail sender" Target="MAIL_FROM" Default="" Mode="" Description="Sender address, e.g. Discoverify &lt;you@example.com&gt;. Defaults to the SMTP user" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Last.fm API key" Target="LASTFM_API_KEY" Default="" Mode="" Description="Optional fallback for recommendations (last.fm/api/account/create)" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Daily update (cron)" Target="CRON_SCHEDULE" Default="00 00 06 * * *" Mode="" Description="Seconds Minutes Hours Day Month Weekday" Type="Variable" Display="advanced" Required="false" Mask="false">00 00 06 * * *</Config>
   <Config Name="Timezone" Target="TZ" Default="Europe/Berlin" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>

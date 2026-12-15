@@ -4,6 +4,7 @@ const history = require('./historyStore');
 const ArtistCache = require('../models/artistCacheSchema');
 const SpotifyHelper = require('./spotifyHelper');
 const { DROP_BELOW } = require('./taste');
+const { buildGenreMap } = require('./genreMap');
 
 const DAY = 24 * 3600 * 1000;
 const CHECK_LIMIT = 400;
@@ -104,12 +105,13 @@ function summarize({ rows, liked, genresByArtist, profiles, taste, total, now = 
 }
 
 async function buildStats(user, accessToken) {
-  const rows = history.recent(user.userId, CHECK_LIMIT);
+  const allRows = history.recent(user.userId, 5000);
+  const rows = allRows.slice(0, CHECK_LIMIT);
   const liked = rows.length
     ? await SpotifyHelper.getLiked(rows.map((r) => r.id), accessToken)
     : [];
   const artistIds = [
-    ...new Set(rows.flatMap((r) => (r.artists || []).map((a) => a.id))),
+    ...new Set(allRows.flatMap((r) => (r.artists || []).map((a) => a.id))),
   ];
   const docs = artistIds.length
     ? await ArtistCache.find({ artistId: { $in: artistIds } })
@@ -119,7 +121,7 @@ async function buildStats(user, accessToken) {
   (user.extraPlaylists || []).forEach((e) => {
     profiles[e.id] = e.name;
   });
-  return summarize({
+  const stats = summarize({
     rows,
     liked,
     genresByArtist,
@@ -127,6 +129,8 @@ async function buildStats(user, accessToken) {
     taste: user.taste,
     total: history.count(user.userId),
   });
+  stats.genreMap = buildGenreMap({ rows: allRows, genresByArtist });
+  return stats;
 }
 
 module.exports = { buildStats, summarize };

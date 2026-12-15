@@ -39,6 +39,12 @@ function seenBefore(userKey, trackIds) {
   return new Set(rows.map((r) => r.track_id));
 }
 
+function coverOf(track) {
+  const imgs = (track.album && track.album.images) || [];
+  const pick = imgs[1] || imgs[0];
+  return pick && pick.url ? pick.url : undefined;
+}
+
 function record(userKey, profile, tracks, when = Date.now()) {
   const stmt = db().prepare(
     `INSERT INTO track_history (user_key, track_id, uri, profile, suggested_at, info)
@@ -50,6 +56,8 @@ function record(userKey, profile, tracks, when = Date.now()) {
       ? JSON.stringify({
           name: t.name,
           artists: (t.artists || []).map((a) => ({ id: a.id, name: a.name })),
+          // small cover for the weekly mail; older rows have none
+          image: coverOf(t),
         })
       : null;
     stmt.run(userKey, t.id, t.uri, profile, when, info);
@@ -85,6 +93,19 @@ function recent(userKey, limit = 500) {
     });
 }
 
+/** Name, artists and cover of one suggested track, or null. */
+function find(userKey, trackId) {
+  const r = db()
+    .prepare('SELECT info FROM track_history WHERE user_key = ? AND track_id = ?')
+    .get(userKey, trackId);
+  if (!r || !r.info) return null;
+  try {
+    return JSON.parse(r.info);
+  } catch (e) {
+    return null;
+  }
+}
+
 function count(userKey) {
   return db()
     .prepare('SELECT COUNT(*) AS n FROM track_history WHERE user_key = ?')
@@ -95,4 +116,4 @@ function forget(userKey) {
   db().prepare('DELETE FROM track_history WHERE user_key = ?').run(userKey);
 }
 
-module.exports = { seenBefore, record, since, recent, count, forget };
+module.exports = { seenBefore, record, since, recent, find, count, forget };

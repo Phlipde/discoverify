@@ -27,6 +27,95 @@ function Tile({ label, value, hint }) {
   );
 }
 
+function monthLabel(key) {
+  const [y, m] = key.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'short' });
+}
+
+const chip = {
+  display: 'inline-block',
+  background: '#2a2a2a',
+  borderRadius: 12,
+  padding: '2px 10px',
+  margin: '2px 6px 2px 0',
+  fontSize: 13,
+};
+
+// Heat map: broad genre families x last six months.
+function GenreMap({ map }) {
+  if (!map || map.coverage.withGenres === 0) {
+    return <p style={small}>No genre data yet. It fills up as the daily runs look up artists.</p>;
+  }
+  const max = Math.max(1, ...map.grid.flatMap((g) => g.byMonth));
+  return (
+    <>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ borderCollapse: 'separate', borderSpacing: 3, fontSize: 13, width: '100%' }}>
+          <thead>
+            <tr>
+              <th />
+              {map.months.map((m) => (
+                <th key={m} style={{ ...small, fontWeight: 400, textAlign: 'center' }}>{monthLabel(m)}</th>
+              ))}
+              <th style={{ ...small, fontWeight: 400, textAlign: 'right' }}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {map.grid.map((g) => (
+              <tr key={g.family}>
+                <td style={{ whiteSpace: 'nowrap', paddingRight: 8 }}>{g.family}</td>
+                {g.byMonth.map((n, i) => (
+                  <td
+                    // eslint-disable-next-line react/no-array-index-key
+                    key={i}
+                    title={`${n} songs`}
+                    style={{
+                      minWidth: 34,
+                      height: 22,
+                      textAlign: 'center',
+                      borderRadius: 4,
+                      fontSize: 11,
+                      background: n ? `rgba(29,185,84,${0.15 + 0.85 * (n / max)})` : '#222',
+                      color: n ? '#fff' : '#555',
+                    }}
+                  >
+                    {n || ''}
+                  </td>
+                ))}
+                <td style={{ textAlign: 'right', ...small }}>{g.total}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p style={small}>
+        Songs per genre family and month (a song can count in several families).
+        Based on {map.coverage.withGenres} of {map.coverage.total} suggestions
+        that have genre data, {map.distinctGenres} distinct genres.
+      </p>
+      <h5 style={{ marginTop: 14 }}>New this month</h5>
+      {map.newGenres.length === 0 ? (
+        <p style={small}>Nothing new yet (needs more than a month of history).</p>
+      ) : (
+        map.newGenres.map((g) => (
+          <span key={g.genre} style={chip} title={g.family}>{g.genre}</span>
+        ))
+      )}
+      <h5 style={{ marginTop: 14 }}>Blind spots</h5>
+      {map.blindSpots.length === 0 ? (
+        <p style={small}>No gaps found, or not enough data yet.</p>
+      ) : (
+        <>
+          <p style={small}>Families that almost never show up in your playlists.</p>
+          {map.blindSpots.map((b) => (
+            <span key={b.family} style={chip}>{b.family} ({b.total})</span>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
 // One row: label, bar for the like rate, "liked / suggested".
 function RateRow({ label, liked, suggested, rate }) {
   return (
@@ -132,6 +221,11 @@ export default function DiscoverDailyStats() {
             ))}
           </div>
         ) : null}
+
+        <div style={box}>
+          <h4>Genre map</h4>
+          <GenreMap map={stats.genreMap} />
+        </div>
 
         <div style={box}>
           <h4>Genres that land</h4>

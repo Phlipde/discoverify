@@ -1,4 +1,5 @@
 /* eslint-disable no-restricted-syntax */
+const { checkLanguage } = require('./language');
 // Pure filtering rules for candidate tracks. No network calls in here, so
 // everything can be unit tested (see backend/test/trackFilter.test.js).
 
@@ -105,6 +106,11 @@ function checkTrack(track, filters, context = {}) {
   if (f.blockAudiobookPatterns !== false) {
     const hit = looksLikeAudiobook(track);
     if (hit) return { blocked: true, reason: `audiobook pattern: ${hit}` };
+  }
+
+  if (f.language && context.languages) {
+    const why = checkLanguage(context.languages.get(track.id), f.language);
+    if (why) return { blocked: true, reason: why };
   }
 
   if (f.maxDurationMinutes && track.duration_ms) {

@@ -12,6 +12,8 @@ const history = require('../helpers/historyStore');
 const skipLog = require('../helpers/skipLog');
 const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
+const { LANGUAGES } = require('../helpers/language');
+const { configured: mailConfigured } = require('../helpers/mailer');
 const secretBox = require('../helpers/secretBox');
 
 class UserController {
@@ -131,6 +133,13 @@ class UserController {
         skipped: (t.skipped || []).length,
       },
       archive: obj.archive,
+      mail: {
+        enabled: !!(obj.mail && obj.mail.enabled),
+        address: (obj.mail && obj.mail.address) || '',
+        day: obj.mail && Number.isInteger(obj.mail.day) ? obj.mail.day : 0,
+        lastSentAt: (obj.mail && obj.mail.lastSentAt) || null,
+        smtpConfigured: mailConfigured(),
+      },
       listenbrainz: UserController.publicListenbrainz(obj.listenbrainz),
       bonus: obj.bonus || null,
       ratings: Object.fromEntries(
@@ -324,6 +333,18 @@ class UserController {
     return e ? e.id : null;
   }
 
+  static sanitizeLanguage(input, current) {
+    const l = { enabled: false, allowed: [], unknown: 'keep', useLyrics: true, useMusicBrainz: true, maxLookups: 40, ...current, ...input };
+    return {
+      enabled: !!l.enabled,
+      allowed: [...new Set((l.allowed || []).map((x) => String(x).toLowerCase()).filter((x) => LANGUAGES[x]))],
+      unknown: l.unknown === 'drop' ? 'drop' : 'keep',
+      useLyrics: l.useLyrics !== false,
+      useMusicBrainz: l.useMusicBrainz !== false,
+      maxLookups: Math.min(200, Math.max(5, Number(l.maxLookups) || 40)),
+    };
+  }
+
   static sanitizeFilters(input, current) {
     const f = { ...current, ...(input || {}) };
     const ai = { ...(current.ai || {}), ...((input && input.ai) || {}) };
@@ -340,6 +361,10 @@ class UserController {
       ],
       blockAudiobookPatterns: f.blockAudiobookPatterns !== false,
       maxDurationMinutes: Math.max(0, Number(f.maxDurationMinutes) || 0),
+      language: UserController.sanitizeLanguage(
+        (input && input.language) || {},
+        current.language || {}
+      ),
       ai: {
         useDeezer: !!ai.useDeezer,
         heuristics: !!ai.heuristics,
@@ -423,6 +448,24 @@ class UserController {
     user.flaggedArtists = (user.flaggedArtists || []).filter(
       (a) => a.id !== artistId
     );
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  static async updateMail(userId, input) {
+    const user = await this.getUser(userId);
+    const cur = user.toObject().mail || {};
+    const address = String((input && input.address) ?? cur.address ?? '').trim();
+    if (address && !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(address)) {
+      throw new Error('Ungültige E-Mail-Adresse');
+    }
+    const day = Number(input && input.day);
+    user.mail = {
+      enabled: !!(input && 'enabled' in input ? input.enabled : cur.enabled) && !!address,
+      address,
+      day: Number.isInteger(day) && day >= 0 && day <= 6 ? day : (cur.day || 0),
+      lastSentAt: cur.lastSentAt || null,
+    };
     await user.save();
     return UserController.filterState(user);
   }
