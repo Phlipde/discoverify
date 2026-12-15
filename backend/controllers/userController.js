@@ -143,6 +143,7 @@ class UserController {
       },
       listenbrainz: UserController.publicListenbrainz(obj.listenbrainz),
       bonus: obj.bonus || null,
+      moods: obj.moods || {},
       ratings: Object.fromEntries(
         Object.entries(obj.ratings || {}).map(([id, v]) => [id, v.r])
       ),
@@ -168,6 +169,7 @@ class UserController {
       noRepeat: f.noRepeat !== false,
       learning: f.learning !== false,
       releaseRadar: f.releaseRadar !== false,
+      moods: f.moods === true,
       archive: ['daily', 'weekly', 'off'].includes(f.archive) ? f.archive : 'daily',
     };
   }

@@ -65,11 +65,15 @@ const defaults = () => ({
     archive: 'daily',
     // new releases of artists you like get a slot in the main playlist
     releaseRadar: true,
+    // mood playlists (Focus, Gym, ...) on a button press; off by default
+    moods: false,
   },
   // thumbs from the app: { trackId: { r: 1|-1, at, name, artists } }
   ratings: {},
   // "more like this" playlist: { playlistId, seed, builtAt, count }
   bonus: { playlistId: null },
+  // mood playlists: { [moodId]: { playlistId, builtAt, count } }
+  moods: {},
   // weekly mail with the week's discoveries: { enabled, address, day (0 = Sunday), lastSentAt }
   mail: { enabled: false, address: '', day: 0, lastSentAt: null },
   // ListenBrainz: token is stored encrypted (helpers/secretBox) and never sent out
