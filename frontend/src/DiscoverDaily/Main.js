@@ -95,6 +95,10 @@ class DiscoverDaily extends Component {
           this.setState({ spotifyUser });
 
           const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id, accessToken);
+          if (getUser.reason) {
+            this.setState({ authError: getUser.reason, loading: false });
+            return;
+          }
           const usr = getUser.user;
           const { now } = getUser;
           sessionStorage.setItem('discoverDaily_isAdmin', String(!!getUser.isAdmin));
@@ -135,6 +139,10 @@ class DiscoverDaily extends Component {
         JSON.stringify(spotifyUser)
       );
       const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id, access_token);
+      if (getUser.reason) {
+        this.setState({ authError: getUser.reason, loading: false });
+        return;
+      }
       const usr = getUser.user;
       const { now } = getUser;
       sessionStorage.setItem('discoverDaily_isAdmin', String(!!getUser.isAdmin));
@@ -332,6 +340,19 @@ class DiscoverDaily extends Component {
           <SkeletonLine width="45%" height={16} />
           <SkeletonLine width="90%" />
           <SkeletonLine width="70%" />
+        </div>
+      );
+    } else if (this.state.authError) {
+      content = (
+        <div className="dd-status" role="alert">
+          <p className="dd-status-title">Login could not be verified</p>
+          <p className="dd-muted">{this.state.authError}</p>
+          <p className="dd-muted">Your account was not checked, so nothing was changed.</p>
+          <div className="dd-landing-actions" style={{ marginTop: 12 }}>
+            <button type="button" className="dd-btn primary sm" onClick={() => window.location.reload()}>
+              Try again
+            </button>
+          </div>
         </div>
       );
     } else if (this.state.user) {

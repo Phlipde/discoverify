@@ -556,6 +556,11 @@ class SpotifyHelper {
   static async getOwnPlaylists(userId, accessToken) {
     const result = [];
     let page = await this.getUserPlaylists(accessToken);
+    // An error answer (rate limit, missing scope...) is not "no playlists":
+    // callers would offer an empty list or re-create the playlist.
+    if (page && page.error) {
+      throw new Error(`Spotify playlists: ${page.error.status || ''} ${page.error.message || ''}`.trim());
+    }
     while (page && page.items) {
       page.items
         .filter((p) => p && p.owner && p.owner.id === userId)

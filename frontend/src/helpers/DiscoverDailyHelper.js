@@ -1,6 +1,9 @@
 function DiscoverifyAPIException(deletedUser) {
   this.deletedUser = deletedUser;
 }
+const TOKEN_TTL_MS = 40 * 60 * 1000;
+const tokenCache = new Map();
+
 class DiscoverDailyHelper {
   static async signupUser(userId, refreshToken, options, playlistId = null) {
     const response = await fetch('/api/discover-daily/subscribe', {
@@ -365,7 +368,25 @@ class DiscoverDailyHelper {
     }
   }
 
+  // One page load asks for a token many times (filters, playlists, covers...).
+  // Each used to be a Spotify refresh plus a /me check on the server, which
+  // trips Spotify's rate limit. Share one token for 40 minutes instead.
   static async getAccessToken(refreshToken) {
+    const hit = tokenCache.get(refreshToken);
+    if (hit && hit.until > Date.now()) return hit.promise;
+    const promise = DiscoverDailyHelper.fetchAccessToken(refreshToken);
+    tokenCache.set(refreshToken, { promise, until: Date.now() + TOKEN_TTL_MS });
+    try {
+      const token = await promise;
+      if (!token) tokenCache.delete(refreshToken);
+      return token;
+    } catch (e) {
+      tokenCache.delete(refreshToken);
+      throw e;
+    }
+  }
+
+  static async fetchAccessToken(refreshToken) {
     const response = await fetch('/api/discover-daily/accessToken', {
       method: 'POST',
       headers: {

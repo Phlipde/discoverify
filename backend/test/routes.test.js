@@ -132,3 +132,25 @@ test('mail rating link: GET only confirms, POST rates, forged token is refused',
   });
   assert.strictEqual(bad.status, 400);
 });
+
+test('a failed token check says why instead of looking like "no account"', async () => {
+  const r = await post('/getUser', { userId: 'me', accessToken: 'bad' });
+  assert.strictEqual(r.status, 403);
+  assert.ok(r.body.reason && r.body.reason.includes('Spotify /me'));
+  const p = await post('/playlists', { userId: 'me', accessToken: 'bad' });
+  assert.strictEqual(p.status, 403);
+  assert.ok(p.body.error);
+});
+
+test('/playlists reports a Spotify error instead of an empty list', async () => {
+  const SpotifyHelper = require('../helpers/spotifyHelper');
+  const orig = SpotifyHelper.getUserPlaylists;
+  SpotifyHelper.getUserPlaylists = async () => ({ error: { status: 429, message: 'rate limited' } });
+  try {
+    const r = await post('/playlists', { userId: 'me', accessToken: 'tok-me' });
+    assert.strictEqual(r.status, 500);
+    assert.notStrictEqual(r.body.success, true);
+  } finally {
+    SpotifyHelper.getUserPlaylists = orig;
+  }
+});
