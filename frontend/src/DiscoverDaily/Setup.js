@@ -37,9 +37,9 @@ export default function DiscoverDailySetup() {
     }
     DiscoverDailyHelper.getOwnPlaylists(spotifyUser.id, refreshToken)
       .then((res) => setPlaylists(res.playlists))
-      .catch(() => {
+      .catch((e) => {
         setPlaylists([]);
-        setPlaylistError('Could not load your playlists. A new one will be created.');
+        setPlaylistError(`Could not load your playlists (${e.message}). A new one will be created.`);
       });
   }, [spotifyUser, refreshToken]);
 

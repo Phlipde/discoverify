@@ -32,6 +32,14 @@ const CLIENT_SECRET = process.env.SPOTIFY_API_CLIENT_SECRET;
 const VALID_TTL_MS = 10 * 60 * 1000;
 const validTokens = new Map(); // `${userId}:${token}` -> expiry
 
+// Why the last validate() call failed, per user, so the UI can show the real
+// reason (e.g. Spotify answering 403 / rate limit) instead of "no account".
+const lastAuthFailure = new Map();
+
+function authFailure(userId) {
+  return lastAuthFailure.get(userId) || 'Spotify did not confirm the login';
+}
+
 async function validate(userId, accessToken) {
   if (!userId || !accessToken) return false;
   const key = `${userId}:${accessToken}`;
@@ -43,9 +51,18 @@ async function validate(userId, accessToken) {
     if (ok) {
       if (validTokens.size > 500) validTokens.clear();
       validTokens.set(key, Date.now() + VALID_TTL_MS);
+      lastAuthFailure.delete(userId);
+    } else {
+      const reason = user && user.error
+        ? `Spotify /me: ${user.error.status || ''} ${user.error.message || user.error}`.trim()
+        : 'Spotify /me returned a different user';
+      lastAuthFailure.set(userId, reason);
+      logger.warn({ event: 'auth_validate_failed', userId, reason }, 'Token check failed');
     }
     return ok;
   } catch (e) {
+    lastAuthFailure.set(userId, `Spotify /me failed: ${e.message}`);
+    logger.warn({ event: 'auth_validate_failed', userId, err: e.message }, 'Token check failed');
     return false;
   }
 }
@@ -220,7 +237,7 @@ router.post('/cleanCorrupted', async function (req, res) {
 router.post('/getUser', async function (req, res) {
   const { userId, accessToken } = req.body;
   if (!(await validate(userId, accessToken))) {
-    return res.status(403).send({ success: false });
+    return res.status(403).send({ success: false, reason: authFailure(userId), error: authFailure(userId) });
   }
   const user = await UserController.getUser(userId);
   if (user && user.userId) {
@@ -364,7 +381,7 @@ function filterRoute(handler) {
     const { userId, accessToken } = req.body;
     try {
       if (!(await validate(userId, accessToken))) {
-        return res.status(403).send({ success: false });
+        return res.status(403).send({ success: false, reason: authFailure(userId), error: authFailure(userId) });
       }
       if (!(await UserController.getUser(userId))) {
         return res.status(404).send({ success: false });
@@ -459,7 +476,7 @@ router.post('/playlists', async function (req, res) {
   const { userId, accessToken } = req.body;
   try {
     if (!(await validate(userId, accessToken))) {
-      return res.status(403).send({ success: false });
+      return res.status(403).send({ success: false, error: authFailure(userId) });
     }
     const user = await UserController.getUser(userId);
     const playlists = await SpotifyHelper.getOwnPlaylists(userId, accessToken);
