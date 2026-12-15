@@ -10,6 +10,7 @@
 // filters see album names, artist ids and ISRCs.
 const fetch = require('node-fetch');
 const logger = require('./logger');
+const { fromSimilarSources } = require('./similarSources');
 
 const RECCOBEATS_URL = 'https://api.reccobeats.com/v1/track/recommendation';
 const LASTFM_URL = 'https://ws.audioscrobbler.com/2.0/';
@@ -240,6 +241,19 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
       });
     }
     ids = ids.concat(lastfmIds);
+  }
+
+  // ListenBrainz (per-user setting) as an extra source when still too few
+  if (ids.length < MIN_CANDIDATES && extra.user) {
+    const lbIds = await fromSimilarSources(extra.user, seedTracks, accessToken, MAX_CANDIDATES - ids.length, {
+      only: ['listenbrainz'],
+    });
+    if (extra.explain) {
+      lbIds.forEach((id) => {
+        if (!extra.explain.has(id)) extra.explain.set(id, { source: 'listenbrainz' });
+      });
+    }
+    ids = ids.concat(lbIds);
   }
 
   const seedSet = new Set(seedTracks);

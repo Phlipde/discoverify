@@ -30,7 +30,8 @@ Du brauchst: Unraid, Spotify Premium (Spotify verlangt das für eigene Apps), ei
    - **Admin Spotify user**: dein Spotify-Benutzername (steht unter spotify.com → Konto → „Benutzername“). Dieses Konto bekommt Admin-Rechte.
    - **Allowed Spotify users** (optional): leer lassen, wenn sich jeder anmelden darf (z. B. weil Cloudflare Access davor sitzt). Sonst kommagetrennte Benutzernamen. Achtung: Spotify lässt im Dev-Modus ohnehin nur Konten in die App, die du im Spotify-Dashboard unter **User Management** einträgst (max. 5).
    - **ntfy URL** (optional): z. B. `https://ntfy.sh/ein-geheimes-thema`. Dann bekommst du eine Push-Nachricht, wenn ein Update fehlschlägt oder der Spotify-Login abläuft. Telegram und Webhook stehen unter „Show more settings“.
-   - **Last.fm API key** (optional): kostenlos unter https://www.last.fm/api/account/create. Wird genutzt, wenn die Hauptquelle zu wenig Songs liefert.
+   - **Last.fm API key** (optional): Last.fm verlangt für neue API-Keys inzwischen ein kostenpflichtiges Pro-Abo. Wird genutzt, wenn die Hauptquelle zu wenig Songs liefert.
+   - **ListenBrainz** (optional, kostenlose Alternative zu Last.fm): kein Container-Setting nötig. In der App unter **Filters & Playlist → ListenBrainz** deinen ListenBrainz-Benutzernamen und optional das User-Token (steht unter listenbrainz.org/settings) eintragen und mit **Verbindung testen** prüfen. Dann liefert ListenBrainz ähnliche Songs, wenn die Hauptquelle zu wenig findet, und auf Wunsch werden deine meistgehörten Songs als Seeds genutzt. Das Token wird verschlüsselt gespeichert und nie wieder angezeigt. Jeder Nutzer hat seine eigenen Angaben.
 4. **Apply**. Die Datenbank landet in `/mnt/user/appdata/discoverify`.
 
 ## 4. Reverse Proxy

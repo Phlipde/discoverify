@@ -8,6 +8,7 @@ const logger = require('../helpers/logger');
 const { notify, channels } = require('../helpers/notifier');
 const { buildStats } = require('../helpers/stats');
 const { preview } = require('../helpers/preview');
+const { testListenbrainz, lbConfig } = require('../helpers/similarSources');
 
 const router = express.Router();
 const app = express();
@@ -370,6 +371,25 @@ router.post(
   filterRoute((userId, body) =>
     UserController.updateFilters(userId, body.filters)
   )
+);
+
+router.post(
+  '/updateListenbrainz',
+  filterRoute((userId, body) =>
+    UserController.updateListenbrainz(userId, body.listenbrainz || {})
+  )
+);
+
+// "Verbindung testen": uses the typed values, falling back to the saved ones
+router.post(
+  '/testListenbrainz',
+  filterRoute(async (userId, body) => {
+    const saved = lbConfig(await UserController.getUser(userId));
+    const given = body.listenbrainz || {};
+    const username = given.username !== undefined ? String(given.username).trim() : saved.username;
+    const token = given.token ? String(given.token).trim() : saved.token;
+    return { result: await testListenbrainz({ username, token }) };
+  })
 );
 
 router.post(
