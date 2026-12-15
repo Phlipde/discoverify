@@ -12,6 +12,7 @@ import {
 } from '../components/ui';
 
 import Shell from './Shell';
+import { SongCardToggle } from '../components/SongCard';
 
 import './discoverDaily.scss';
 
@@ -724,6 +725,7 @@ export default function DiscoverDailyFilters() {
       {tab === 'features' ? (
         <>
           <Card title="Smart features">
+            <SongCardToggle />
             <Check
               checked={features.noRepeat !== false}
               disabled={busy}

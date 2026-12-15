@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { SkeletonPage } from '../components/ui';
+import { SongCardProvider } from '../components/SongCard';
 
 import './discoverDaily.scss';
 
@@ -105,6 +106,7 @@ export default function Shell({
 }) {
   const links = isAdminSession() ? [...LINKS, { to: '/admin', label: 'Admin' }] : LINKS;
   return (
+    <SongCardProvider>
     <div className="dd-shell">
       <nav className="dd-nav" aria-label="Main navigation">
         <div className="dd-nav-inner">
@@ -137,5 +139,6 @@ export default function Shell({
       <TabBar links={links} />
       <Toast message={message} />
     </div>
+    </SongCardProvider>
   );
 }
