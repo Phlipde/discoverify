@@ -125,8 +125,12 @@ class DiscoverDailyHelper {
         // a hiccup (rate limit, expired token) must not kill a job that is still running
         failures += 1;
         if (failures > 5) throw e;
-        // eslint-disable-next-line no-await-in-loop
-        token = await DiscoverDailyHelper.getAccessToken(refreshToken).catch(() => token);
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          token = await DiscoverDailyHelper.getAccessToken(refreshToken);
+        } catch (err) {
+          // keep the old token and try again on the next round
+        }
         continue;
       }
       failures = 0;

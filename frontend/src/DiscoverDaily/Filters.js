@@ -444,8 +444,7 @@ export default function DiscoverDailyFilters() {
             )}
           >
             <Help>
-              Pick one of your own playlists, or let the app create “Discover
-              Daily”. The chosen playlist is completely replaced on every update.
+              The chosen playlist is replaced completely on every update.
             </Help>
             <PlaylistPicker
               playlists={playlists}
@@ -484,9 +483,8 @@ export default function DiscoverDailyFilters() {
           {extras.length < (state.maxExtraPlaylists || 5) ? (
             <Card title="Add a playlist">
               <Help>
-                Extra daily playlists with their own sound, e.g. “Daily Chill” and
-                “Daily Energy”. They share your filters and never contain the same
-                songs as your other playlists on the same day. Up to {state.maxExtraPlaylists || 5}.
+                More daily playlists with their own sound, e.g. “Daily Chill”. Same
+                filters, never the same songs on the same day. Up to {state.maxExtraPlaylists || 5}.
               </Help>
               <div className="dd-grid-2">
                 <Field label="Name">
@@ -650,8 +648,7 @@ export default function DiscoverDailyFilters() {
 
           <Card title="AI-generated music">
             <Help>
-              Best effort only: no service can reliably detect all AI music.
-              Your blocked artists list is the most reliable tool.
+              Best effort: no service catches all AI music. Blocking artists is the reliable tool.
             </Help>
             <Check
               checked={filters.ai.useDeezer}
@@ -868,9 +865,8 @@ export default function DiscoverDailyFilters() {
       {tab === 'songs' ? (
         <Card title="Your latest songs">
           <Help>
-            Thumbs up and thumbs down teach the app what you like (stronger than
-            plays and likes; thumbs down also keeps the song out for good). “More like this” fills your
-            “Discover Daily Bonus” playlist with songs around that one right away.
+            Thumbs teach the app what you like; thumbs down also keeps a song out for good.
+            “More like this” fills your “Discover Daily Bonus” playlist right away.
             {state.bonus && state.bonus.seed ? (
               <>
                 {' '}Last bonus: {state.bonus.seed.name} ({state.bonus.count} songs).{' '}
@@ -915,9 +911,7 @@ export default function DiscoverDailyFilters() {
           )}
         >
           <Help>
-            Once a week: that week’s songs with covers and thumbs up/down links. A tap on
-            a link asks once for confirmation and then counts as a rating, same
-            as the buttons in the app.
+            Once a week: that week’s songs with covers and thumbs up/down links that count as ratings.
           </Help>
           {!smtpReady ? (
             <Notice kind="warn">

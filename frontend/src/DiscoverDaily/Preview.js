@@ -13,19 +13,27 @@ import './discoverDaily.scss';
 const SOURCE_LABEL = { reccobeats: 'ReccoBeats', lastfm: 'Last.fm', radar: 'Release radar', listenbrainz: 'ListenBrainz', gemini: 'Gemini' };
 const BUCKET_LABEL = { new: 'new', yesterday: 'backfill', older: 'backfill', liked: 'in library' };
 
+// Tags only for what is unusual; "new" is the normal case and needs none.
 function trackTags(t) {
   const tags = [];
-  if (t.source) tags.push(<Tag key="src">{SOURCE_LABEL[t.source] || t.source}</Tag>);
-  if (t.bucket) tags.push(<Tag key="b" color={t.bucket === 'new' ? 'green' : 'amber'}>{BUCKET_LABEL[t.bucket] || t.bucket}</Tag>);
+  if (t.bucket && t.bucket !== 'new') {
+    tags.push(<Tag key="b" color="amber">{BUCKET_LABEL[t.bucket] || t.bucket}</Tag>);
+  }
   if (t.artistScore) {
     tags.push(
       <Tag key="s" color={t.artistScore > 0 ? 'green' : 'red'} title="Learned from your likes and skips">
-        artist {t.artistScore > 0 ? '+' : ''}{t.artistScore}
+        {t.artistScore > 0 ? 'artist you like' : 'artist you skip'}
       </Tag>
     );
   }
   return tags;
 }
+
+// The source moves into the "why" list instead of a tag on every row.
+const whyOf = (t) => [
+  ...(t.source ? [`Found via ${SOURCE_LABEL[t.source] || t.source}`] : []),
+  ...(t.reasons || []),
+];
 
 export default function DiscoverDailyPreview() {
   const [user, setUser] = useState(null);
@@ -140,7 +148,7 @@ export default function DiscoverDailyPreview() {
       setMessage('Settings saved. They apply from the next update.');
     });
 
-  const lead = "What today's playlist would contain and why. Nothing is sent to Spotify and nothing is saved until you press Apply.";
+  const lead = "Today's songs and why they were picked. Nothing is saved until you press Apply.";
 
   if (!state || !draft) {
     return <Shell title="Preview" lead={lead} loading={!error} error={error} />;
@@ -166,10 +174,12 @@ export default function DiscoverDailyPreview() {
         title="Settings"
         footer={(
           <div className="dd-btn-row">
-            <Button variant="primary" disabled={!!busy || !dirty} onClick={doCompare}>
-              {busy === 'compare' ? 'Comparing…' : 'Compare'}
-            </Button>
-            <Button disabled={!!busy || !dirty} onClick={doApply}>Apply</Button>
+            {live ? null : (
+              <Button disabled={!!busy || !dirty} onClick={doCompare}>
+                {busy === 'compare' ? 'Comparing…' : 'Compare'}
+              </Button>
+            )}
+            <Button variant="primary" disabled={!!busy || !dirty} onClick={doApply}>Apply</Button>
             <Button variant="ghost" disabled={!!busy || !dirty} onClick={() => setDraft(cur)}>Reset</Button>
           </div>
         )}
@@ -195,7 +205,7 @@ export default function DiscoverDailyPreview() {
           checked={live}
           onChange={setLive}
           title="Update automatically"
-          desc="Compares again when you let go of a slider. Both versions start from the same seed songs."
+          desc="Compares again when you let go of a slider."
         />
         {[...SLIDER_ORDER, 'discovery'].map((key) => (
           <RangeField
@@ -247,7 +257,7 @@ export default function DiscoverDailyPreview() {
                 <h3 className="dd-subhead">Would drop out</h3>
                 <ul className="dd-tracks">
                   {result.diff.removed.map((t) => (
-                    <TrackItem key={t.id} t={t} mark="removed" tags={trackTags(t)} why={t.reasons} />
+                    <TrackItem key={t.id} t={t} mark="removed" tags={trackTags(t)} why={whyOf(t)} />
                   ))}
                 </ul>
               </>
@@ -270,14 +280,14 @@ export default function DiscoverDailyPreview() {
               ))}
             </div>
           ) : null}
-          <Help>{view.candidateCount} candidates checked. Open ▾ on a song to see why it was picked.</Help>
+          <Help>{view.candidateCount} candidates checked.</Help>
           <ul className="dd-tracks">
             {view.tracks.map((t) => (
               <TrackItem
                 key={t.id}
                 t={t}
                 tags={trackTags(t)}
-                why={t.reasons}
+                why={whyOf(t)}
                 mark={addedIds.has(t.id) ? 'added' : removedIds.has(t.id) ? 'removed' : undefined}
               />
             ))}
@@ -285,13 +295,14 @@ export default function DiscoverDailyPreview() {
         </Card>
 
         {view.blocked.length ? (
-          <Card title={`Kept out · ${view.blocked.length}`}>
+          <details className="dd-details">
+            <summary>{`Kept out by your filters · ${view.blocked.length}`}</summary>
             <ul className="dd-tracks">
               {view.blocked.map((t) => (
                 <TrackItem key={t.id} t={t} sub={`${artistNames(t)} · ${t.reason}`} />
               ))}
             </ul>
-          </Card>
+          </details>
         ) : null}
       </>
     );

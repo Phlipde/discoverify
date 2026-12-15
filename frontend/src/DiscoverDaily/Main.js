@@ -348,20 +348,20 @@ class DiscoverDaily extends Component {
         <>
           {this.statusCard(ago)}
           <div className="dd-landing-actions">
-            <Link className="dd-btn primary" to="/filters">Filters &amp; Playlist</Link>
-            <Link className="dd-btn secondary" to="/options">Sound</Link>
-            <Link className="dd-btn secondary" to="/preview">Preview</Link>
-            <Link className="dd-btn secondary" to="/stats">Stats</Link>
-            <Link className="dd-btn secondary" to="/skipped">Skipped</Link>
-            {this.state.isAdmin ? <Link className="dd-btn secondary" to="/admin">Admin</Link> : null}
+            <Link className="dd-btn primary" to="/preview">Preview today&apos;s songs</Link>
+            <Link className="dd-btn secondary" to="/filters">Settings</Link>
           </div>
-          <div className="dd-landing-actions" style={{ marginTop: 24 }}>
+          <nav className="dd-linkrow" aria-label="More pages">
+            <Link to="/options">Sound</Link><Link to="/moods">Moods</Link>
+            <Link to="/stats">Stats</Link>
+            <Link to="/skipped">Skipped</Link>
+            {this.state.isAdmin ? <Link to="/admin">Admin</Link> : null}
             <button
               type="button"
-              className="dd-btn danger"
+              className="dd-linkrow-danger"
               onClick={() => {
                 // eslint-disable-next-line no-alert
-                if (window.confirm('Unsubscribe? Your playlist will no longer be updated.')) {
+                if (window.confirm('Stop the daily playlist? It will no longer be updated.')) {
                   this.unsubscribeUser();
                 }
               }}
@@ -369,7 +369,7 @@ class DiscoverDaily extends Component {
             >
               {this.state.submitting ? 'One moment…' : 'Unsubscribe'}
             </button>
-          </div>
+          </nav>
         </>
       );
     } else {

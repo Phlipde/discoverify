@@ -251,6 +251,7 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 
 .dd-grid-2 {
     display: grid;
+    align-items: start;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--dd-s4);
     @media (max-width: 760px) { grid-template-columns: 1fr; }
@@ -624,7 +625,7 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 .dd-step { flex: 1; height: 4px; border-radius: 2px; background: var(--dd-surface-3); &.done { background: var(--dd-accent); } }
 
 // ---- Seed counter (Regler) ---------------------------------------------------
-.dd-seeds { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--dd-s2); }
+.dd-seeds { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--dd-s2); }
 .dd-seed {
     display: flex;
     align-items: center;
@@ -708,9 +709,6 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
     flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
-    padding: var(--dd-s2);
-    background: var(--dd-surface);
-    border-radius: var(--dd-r-card);
 }
 .dd-strip-track {
     display: flex;
@@ -938,6 +936,29 @@ html { font-size: 106.25%; }               // 17px
 @media (min-width: 1100px) { html { font-size: 112.5%; } }  // 18px
 .dd-status .dd-muted { font-size: var(--dd-fs-md); }
 
+// Home: quiet row of secondary pages under the two main actions
+.dd-linkrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--dd-s1) var(--dd-s4);
+    a, button {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-weight: 600;
+        color: var(--dd-muted) !important;
+        text-decoration: none !important;
+        cursor: pointer;
+    }
+    a:hover, button:hover { color: var(--dd-text) !important; }
+    .dd-linkrow-danger { margin-left: auto; }
+    .dd-linkrow-danger:hover { color: var(--dd-danger) !important; }
+}
 
 // ---- Song card (modal) -----------------------------------------------------
 .dd-cover-btn {
