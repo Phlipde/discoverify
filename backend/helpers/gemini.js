@@ -70,22 +70,15 @@ function parseResponse(body, ids) {
   return out;
 }
 
-async function explainTracks(user, tracks) {
-  if (!configured()) throw new Error('Gemini is not configured (key missing in the server settings)');
-  const list = (tracks || []).filter((t) => t && t.id).slice(0, 40);
-  if (!list.length) return {};
-  const ids = list.map((t) => t.id);
-  const key = `${user.userId}:${ids.join(',')}`;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
-
+/** One generateContent call asking for JSON; returns the raw response body. Throws on HTTP errors. */
+async function generate(prompt, temperature = 0.4) {
   const model = settings.get('GEMINI_MODEL') || DEFAULT_MODEL;
   const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.get('GEMINI_API_KEY') },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: buildPrompt(tasteSummary(user), list) }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.4 },
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature },
     }),
     timeout: 45000,
   });
@@ -95,10 +88,36 @@ async function explainTracks(user, tracks) {
     logger.warn({ event: 'gemini_failed', status: res.status }, 'Gemini request failed');
     throw new Error(`Gemini: ${msg}`);
   }
+  return body;
+}
+
+/** Pure: the text of the first candidate, code fences removed. */
+function responseText(body) {
+  const text =
+    body &&
+    body.candidates &&
+    body.candidates[0] &&
+    body.candidates[0].content &&
+    body.candidates[0].content.parts &&
+    body.candidates[0].content.parts.map((p) => p.text || '').join('');
+  if (!text) throw new Error('Gemini returned no text');
+  return text.replace(/^```(?:json)?\s*|\s*```$/g, '');
+}
+
+async function explainTracks(user, tracks) {
+  if (!configured()) throw new Error('Gemini is not configured (key missing in the server settings)');
+  const list = (tracks || []).filter((t) => t && t.id).slice(0, 40);
+  if (!list.length) return {};
+  const ids = list.map((t) => t.id);
+  const key = `${user.userId}:${ids.join(',')}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+
+  const body = await generate(buildPrompt(tasteSummary(user), list), 0.4);
   const value = parseResponse(body, ids);
   if (cache.size > 200) cache.clear();
   cache.set(key, { at: Date.now(), value });
   return value;
 }
 
-module.exports = { configured, explainTracks, parseResponse, buildPrompt, tasteSummary, DEFAULT_MODEL };
+module.exports = { configured, generate, responseText, line, explainTracks, parseResponse, buildPrompt, tasteSummary, DEFAULT_MODEL };

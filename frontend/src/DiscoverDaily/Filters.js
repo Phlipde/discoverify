@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
 import LocaleExtras from './LocaleExtras';
+import GeminiCurator from './GeminiCurator';
 import SourcingEditor from '../components/SourcingEditor';
 import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
 import {
@@ -756,6 +757,8 @@ export default function DiscoverDailyFilters() {
               <Button variant="link" disabled={busy} onClick={resetTaste}>Reset what was learned</Button>
             </div>
           </Card>
+
+          <GeminiCurator state={state} busy={busy} setFeature={setFeature} />
 
           <Card title="Archive">
             <Help>
