@@ -1,29 +1,30 @@
 /* eslint-disable camelcase */
-/* eslint-disable react/button-has-type */
-/* eslint-disable react/destructuring-assignment */
 /* eslint-disable react/prop-types */
-import React, { useEffect, useState, useRef } from 'react';
-import Row from 'react-bootstrap/Row';
-import Col from 'react-bootstrap/Col';
-import Slider from '@material-ui/core/Slider';
+import React, { useEffect, useState } from 'react';
 import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
-import SliderInfo from '../components/SliderInfo';
 import PlaylistPicker from '../components/PlaylistPicker';
-import { RANGE_HINT } from '../helpers/sliderInfo';
+import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
+import {
+  Button, Card, Help, Notice, RangeField,
+} from '../components/ui';
 
-const LAST_STEP = 6;
+import './discoverDaily.scss';
+
+const DEFAULTS = {
+  acousticness: [10, 90],
+  danceability: [10, 90],
+  energy: [10, 90],
+  instrumentalness: [10, 90],
+  popularity: [50, 100],
+  valence: [10, 90],
+};
+const STEPS = ['Sound', 'Playlist'];
 
 export default function DiscoverDailySetup() {
-  const [curInput, setCurInput] = useState(0);
-  const [acousticness, setAcousticness] = useState([10, 90]);
-  const [danceability, setDanceability] = useState([10, 90]);
-  const [energy, setEnergy] = useState([10, 100]);
-  const [instrumentalness, setInstrumentalness] = useState([10, 90]);
-  const [popularity, setPopularity] = useState([50, 100]);
-  const [valence, setValence] = useState([10, 90]);
-  const [options, setOptions] = useState({});
+  const [step, setStep] = useState(0);
+  const [options, setOptions] = useState(DEFAULTS);
   const [submitting, setSubmitting] = useState(false);
   const [refreshToken, setRefreshToken] = useState(null);
   const [spotifyUser, setSpotifyUser] = useState(null);
@@ -42,59 +43,6 @@ export default function DiscoverDailySetup() {
         setPlaylistError('Could not load your playlists. A new one will be created.');
       });
   }, [spotifyUser, refreshToken]);
-
-  const optionRef = useRef(options);
-
-  useEffect(() => {
-    optionRef.current = {
-      acousticness: [10, 90],
-      danceability: [10, 90],
-      energy: [10, 90],
-      instrumentalness: [10, 90],
-      popularity: [50, 100],
-      valence: [10, 90],
-    };
-
-    setOptions(optionRef.current);
-  }, []);
-
-  const arrowClicked = (increment) => {
-    const currentDiv = document.getElementById(`setupInput${curInput}`);
-    const nextDiv = document.getElementById(
-      `setupInput${curInput + increment}`
-    );
-
-    if (nextDiv) {
-      currentDiv.style.left = `${100 * increment * -1}vw`;
-      nextDiv.style.left = '0vw';
-
-      if (curInput + increment === LAST_STEP) {
-        document.getElementById('signupButton').style.left = '0vw';
-      } else if (curInput === LAST_STEP && increment < 0) {
-        document.getElementById('signupButton').style.left = '100vw';
-      }
-
-      setCurInput(curInput + increment);
-    }
-  };
-
-  const SpotifySliderThumbComponent = (props) =>
-    optionRef.current[props['aria-labelledby']] ? (
-      // eslint-disable-next-line react/jsx-props-no-spreading
-      <span {...props}>
-        <span>
-          {optionRef.current[props['aria-labelledby']][props['data-index']]}
-        </span>
-      </span>
-    ) : null;
-
-  const onSliderChange = (newValue, setter, range) => {
-    if (Math.abs(newValue[0] - newValue[1]) >= 20) {
-      setter(newValue);
-      optionRef.current[range] = newValue;
-      setOptions(optionRef.current);
-    }
-  };
 
   const sendToLogin = () => {
     window.location = `${window.location.origin}/login`;
@@ -161,6 +109,7 @@ export default function DiscoverDailySetup() {
       if (usr && usr.userId) {
         sendToMain();
       }
+      return;
     }
 
     sendToLogin();
@@ -175,269 +124,85 @@ export default function DiscoverDailySetup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    getUserState();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const signupUser = async () => {
-    setSubmitting(true);
-
-    document.getElementById('buttonLoadingCircle').style.display = '';
-
-    if (
-      !spotifyUser ||
-      !spotifyUser.id ||
-      !refreshToken ||
-      !optionRef.current
-    ) {
+    if (!spotifyUser || !spotifyUser.id || !refreshToken) {
       window.location = `${window.location.origin}/login`;
       return;
     }
-
-    await DiscoverDailyHelper.signupUser(
-      spotifyUser.id,
-      refreshToken,
-      optionRef.current,
-      playlistId
-    );
+    setSubmitting(true);
+    await DiscoverDailyHelper.signupUser(spotifyUser.id, refreshToken, options, playlistId);
     window.location = `${window.location.origin}/`;
   };
 
   return (
-    <div className="DiscoverDailyMain">
-      <Row style={{ width: '100%', height: '100vh', margin: '0' }}>
-        <Col className="setupPageSideColumn">
-          {curInput > 0 ? (
-            <button
-              className="setupPageArrowButton"
-              disabled={submitting}
-              onClick={() => {
-                arrowClicked(-1);
-              }}
-            >
-              <svg
-                height="25"
-                role="img"
-                width="25"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <polygon
-                  points="1.98 12 17.57 3 17.57 21 1.98 12"
-                  fill="currentColor"
-                />
-              </svg>
-            </button>
-          ) : null}
-        </Col>
-        <Col className="setupMainColumn">
-          <Row className="setupMainRow">
-            <div id="setupHeader">
-              <h1>Customize your Playlist</h1>
-              <h3 style={{ paddingLeft: '3px', margin: '20px 0' }}>
-                Choose what types of songs get put in your playlist!
-              </h3>
-              <h3 style={{ paddingLeft: '3px', margin: '20px 0' }}>
-                You can always change these options later on.
-              </h3>
-              <p style={{ color: '#b3b3b3', paddingLeft: '3px' }}>
-                {RANGE_HINT} Step {curInput + 1} of {LAST_STEP + 1}.
-              </p>
-            </div>
-            <div
-              id="setupInput0"
-              className="setupAnimationDiv setupAnimationClass"
-              style={{
-                left: '0vw',
-              }}
-            >
-              <h3 className="spotifySliderHeader">Acoustics</h3>
-              <SliderInfo name="acousticness" part="what" />
-              <Slider
-                className="spotifySlider"
-                ThumbComponent={SpotifySliderThumbComponent}
-                value={acousticness}
-                onChange={(e, v) =>
-                  onSliderChange(v, setAcousticness, 'acousticness')
-                }
-                valueLabelDisplay="auto"
-                aria-labelledby="acousticness"
-              />
-              <SliderInfo name="acousticness" part="ends" />
-            </div>
-            <div
-              id="setupInput1"
-              className="setupAnimationDiv setupAnimationClass"
-              style={{
-                left: '100vw',
-              }}
-            >
-              <h3 className="spotifySliderHeader">Danceability</h3>
-              <SliderInfo name="danceability" part="what" />
-              <Slider
-                className="spotifySlider"
-                ThumbComponent={SpotifySliderThumbComponent}
-                value={danceability}
-                onChange={(e, v) =>
-                  onSliderChange(v, setDanceability, 'danceability')
-                }
-                valueLabelDisplay="auto"
-                aria-labelledby="danceability"
-              />
-              <SliderInfo name="danceability" part="ends" />
-            </div>
-            <div
-              id="setupInput2"
-              className="setupAnimationDiv setupAnimationClass"
-              style={{
-                left: '100vw',
-              }}
-            >
-              <h3 className="spotifySliderHeader">Energy</h3>
-              <SliderInfo name="energy" part="what" />
-              <Slider
-                className="spotifySlider"
-                ThumbComponent={SpotifySliderThumbComponent}
-                value={energy}
-                onChange={(e, v) => onSliderChange(v, setEnergy, 'energy')}
-                valueLabelDisplay="auto"
-                aria-labelledby="energy"
-              />
-              <SliderInfo name="energy" part="ends" />
-            </div>
-            <div
-              id="setupInput3"
-              className="setupAnimationDiv setupAnimationClass"
-              style={{
-                left: '100vw',
-              }}
-            >
-              <h3 className="spotifySliderHeader">Instrumentality</h3>
-              <SliderInfo name="instrumentalness" part="what" />
-              <Slider
-                className="spotifySlider"
-                ThumbComponent={SpotifySliderThumbComponent}
-                value={instrumentalness}
-                onChange={(e, v) =>
-                  onSliderChange(v, setInstrumentalness, 'instrumentalness')
-                }
-                valueLabelDisplay="auto"
-                aria-labelledby="instrumentalness"
-              />
-              <SliderInfo name="instrumentalness" part="ends" />
-            </div>
-            <div
-              id="setupInput4"
-              className="setupAnimationDiv setupAnimationClass"
-              style={{
-                left: '100vw',
-              }}
-            >
-              <h3 className="spotifySliderHeader">Popularity</h3>
-              <SliderInfo name="popularity" part="what" />
-              <Slider
-                className="spotifySlider"
-                ThumbComponent={SpotifySliderThumbComponent}
-                value={popularity}
-                onChange={(e, v) =>
-                  onSliderChange(v, setPopularity, 'popularity')
-                }
-                valueLabelDisplay="auto"
-                aria-labelledby="popularity"
-              />
-              <SliderInfo name="popularity" part="ends" />
-            </div>
-            <div
-              id="setupInput5"
-              className="setupAnimationDiv setupAnimationClass"
-              style={{
-                left: '100vw',
-              }}
-            >
-              <h3 className="spotifySliderHeader">Mood</h3>
-              <SliderInfo name="valence" part="what" />
-              <Slider
-                className="spotifySlider"
-                ThumbComponent={SpotifySliderThumbComponent}
-                value={valence}
-                onChange={(e, v) => onSliderChange(v, setValence, 'valence')}
-                valueLabelDisplay="auto"
-                aria-labelledby="valence"
-              />
-              <SliderInfo name="valence" part="ends" />
-            </div>
-            <div
-              id="setupInput6"
-              className="setupAnimationDiv setupAnimationClass"
-              style={{
-                left: '100vw',
-              }}
-            >
-              <h3 className="spotifySliderHeader">Your playlist</h3>
-              <div style={{ color: '#ddd', fontSize: 15, margin: '4px 0 12px', textAlign: 'left' }}>
-                Pick one of your playlists to fill every day, or let the app
-                create a new private &quot;Discover Daily&quot; playlist. The
-                chosen playlist is completely replaced on every update.
-              </div>
-              {playlists === null ? (
-                <CircularProgress />
-              ) : (
-                <PlaylistPicker
-                  playlists={playlists}
-                  value={playlistId}
-                  onChange={setPlaylistId}
-                  disabled={submitting}
-                />
-              )}
-              {playlistError ? (
-                <div style={{ color: '#e0a800', fontSize: 13, marginTop: 6 }}>{playlistError}</div>
-              ) : null}
-            </div>
+    <div className="dd-shell">
+      <main className="dd-container dd-setup" style={{ maxWidth: 820 }}>
+        <div className="dd-steps" aria-hidden="true">
+          {STEPS.map((s, i) => (
+            <span key={s} className={`dd-step${i <= step ? ' done' : ''}`} />
+          ))}
+        </div>
+        <header className="dd-pagehead">
+          <div>
+            <p className="dd-muted">Step {step + 1} of {STEPS.length}</p>
+            <h1 className="dd-title">{step === 0 ? 'How should it sound?' : 'Where should the songs go?'}</h1>
+            <p className="dd-lead">
+              {step === 0
+                ? `Set the range for each slider. ${RANGE_HINT} You can change all of this later.`
+                : 'Pick one of your playlists to fill every day, or let the app create a new private “Discover Daily” playlist.'}
+            </p>
+          </div>
+        </header>
 
-            <button
-              className="btn btn-primary spotify-button setupAnimationClass"
-              onClick={signupUser}
-              disabled={submitting}
-              id="signupButton"
-            >
-              Get your daily playlist
-            </button>
-            <CircularProgress
-              className="loadingCircle"
-              id="buttonLoadingCircle"
-              style={{
-                marginLeft: '2%',
-                width: '4%',
-                top: '415px',
-                left: '350px',
-                display: 'none',
-                position: 'absolute',
-                height: '',
-              }}
-            />
-          </Row>
-        </Col>
-        {curInput < LAST_STEP ? (
-          <Col className="setupPageSideColumn">
-            <button
-              className="setupPageArrowButton"
-              disabled={submitting}
-              onClick={() => {
-                arrowClicked(1);
-              }}
-            >
-              <svg
-                height="25"
-                role="img"
-                width="25"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <polygon
-                  points="21.57 12 5.98 3 5.98 21 21.57 12"
-                  fill="currentColor"
+        {step === 0 ? (
+          <Card>
+            <div className="dd-grid-2">
+              {SLIDER_ORDER.map((key) => (
+                <RangeField
+                  key={key}
+                  name={key}
+                  value={options[key]}
+                  minGap={20}
+                  onChange={(v) => setOptions({ ...options, [key]: v })}
                 />
-              </svg>
-            </button>
-          </Col>
-        ) : null}
-      </Row>
+              ))}
+            </div>
+          </Card>
+        ) : (
+          <Card>
+            <Help>The chosen playlist is completely replaced on every update.</Help>
+            {playlists === null ? (
+              <CircularProgress size={24} style={{ color: 'var(--dd-accent)' }} />
+            ) : (
+              <PlaylistPicker
+                playlists={playlists}
+                value={playlistId}
+                onChange={setPlaylistId}
+                disabled={submitting}
+              />
+            )}
+            {playlistError ? <Notice kind="warn">{playlistError}</Notice> : null}
+          </Card>
+        )}
+
+        <div className="dd-savebar" data-dirty="true">
+          {step > 0 ? (
+            <Button variant="ghost" disabled={submitting} onClick={() => setStep(step - 1)}>Back</Button>
+          ) : <span />}
+          {step < STEPS.length - 1 ? (
+            <Button variant="primary" onClick={() => setStep(step + 1)}>Next</Button>
+          ) : (
+            <Button variant="primary" disabled={submitting} onClick={signupUser}>
+              {submitting ? 'Setting up…' : 'Get your daily playlist'}
+            </Button>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

@@ -117,7 +117,7 @@ class DiscoverDailyHelper {
       // eslint-disable-next-line no-await-in-loop
       const st = await DiscoverDailyHelper.authedGet(`${statusPath}/${jobId}`, userId, refreshToken);
       if (st.state === 'done') return st.result;
-      if (st.state === 'error') throw new Error(st.error || 'Fehlgeschlagen');
+      if (st.state === 'error') throw new Error(st.error || 'Failed');
       onProgress(st.progress);
     }
   }

@@ -48,10 +48,14 @@ async function getOrCreate(cache, artist) {
 }
 
 function trackSummary(track) {
+  // Mid-size album cover (about 300px) for the preview and song lists.
+  const imgs = (track.album && track.album.images) || [];
+  const cover = imgs[1] || imgs[0];
   return {
     id: track.id,
     name: track.name,
     album: track.album ? track.album.name : undefined,
+    image: cover && cover.url ? cover.url : undefined,
     artists: (track.artists || []).map((a) => ({ id: a.id, name: a.name })),
   };
 }

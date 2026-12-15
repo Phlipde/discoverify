@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect } from 'react';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import { images } from './images';
+import CoverStrips from '../components/CoverStrips';
 
 import './discoverDaily.scss';
 
@@ -14,11 +15,6 @@ const DiscoverDailyLogin = () => {
     sendLoginRedirect();
   }, []);
 
-  const covers = useMemo(
-    () => Array.from({ length: 16 }, () => images[Math.floor(Math.random() * images.length)]),
-    []
-  );
-
   return (
     <div className="dd-landing">
       <div className="dd-landing-text">
@@ -27,25 +23,15 @@ const DiscoverDailyLogin = () => {
           <span>but daily.</span>
         </h1>
         <p className="dd-landing-sub" role="status">
-          Du wirst zu Spotify weitergeleitet, um dein Konto zu verbinden.
+          Taking you to Spotify to connect your account…
         </p>
         <div className="dd-landing-actions">
-          <button type="button" className="spotify-button big" onClick={sendLoginRedirect}>
-            Mit Spotify anmelden
+          <button type="button" className="dd-btn primary lg" onClick={sendLoginRedirect}>
+            Log in with Spotify
           </button>
         </div>
       </div>
-      <div className="discoverDailyRightColumn" aria-hidden="true">
-        {[0, 4, 8, 12].map((x, index) => (
-          <div key={x} className={`imageRow imageRow${index}`}>
-            {[0, 1, 2, 3].map((c) => (
-              <div key={c} className={`imageCol imageCol${c}`}>
-                <img src={covers[x + c]} alt="" />
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+      <CoverStrips images={images} perColumn={8} />
     </div>
   );
 };

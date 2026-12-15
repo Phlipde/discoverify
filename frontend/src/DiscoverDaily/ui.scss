@@ -1,55 +1,72 @@
-// Shared design tokens and building blocks for all Discoverify pages.
+// Discoverify design system.
+// One set of tokens and building blocks for every page. Components in
+// src/components/ui.js render these classes; pages should not invent their
+// own colours, sizes or spacing.
+
+// ---- Tokens ---------------------------------------------------------------
 :root {
+    // colour
     --dd-bg: #121212;
-    --dd-surface: #1b1b1b;
-    --dd-surface-2: #262626;
-    --dd-border: #2f2f2f;
-    --dd-text: #f5f5f5;
-    --dd-muted: #b3b3b3;
-    --dd-accent: #1db954;
-    --dd-accent-hover: #22dd63;
-    --dd-accent-press: #15843c;
-    --dd-danger: #ff6b6b;
-    --dd-radius: 12px;
-    --dd-radius-sm: 8px;
-    --dd-space: 16px;
+    --dd-surface: #181818;        // cards
+    --dd-surface-2: #222222;      // inputs, rows, nested blocks
+    --dd-surface-3: #2c2c2c;      // hover, selected
+    --dd-border: #2e2e2e;
+    --dd-border-strong: #4a4a4a;
+    --dd-text: #ffffff;
+    --dd-muted: #b3b3b3;          // 9.5:1 on surface
+    --dd-accent: #1db954;         // Spotify green; text on it is black
+    --dd-accent-hover: #1ed760;
+    --dd-accent-press: #169c46;
+    --dd-accent-soft: rgba(29, 185, 84, 0.14);
+    --dd-danger: #f3727f;
+    --dd-danger-soft: rgba(243, 114, 127, 0.12);
+    --dd-warn: #ffa42b;
+    --dd-warn-soft: rgba(255, 164, 43, 0.12);
+
+    // type scale (Gotham, fallback system sans)
+    --dd-font: 'Gotham', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --dd-fs-xs: 0.75rem;   // 12 tags
+    --dd-fs-sm: 0.875rem;  // 14 help text, meta
+    --dd-fs-md: 1rem;      // 16 body
+    --dd-fs-lg: 1.25rem;   // 20 card titles
+    --dd-fs-xl: 1.75rem;   // 28 page titles (mobile)
+    --dd-fs-2xl: 2.25rem;  // 36 page titles
+
+    // spacing (4px grid)
+    --dd-s1: 4px;
+    --dd-s2: 8px;
+    --dd-s3: 12px;
+    --dd-s4: 16px;
+    --dd-s5: 24px;
+    --dd-s6: 32px;
+    --dd-s7: 48px;
+
+    // radius. Spotify artwork rules: 4px on small, 8px on large covers.
+    --dd-r-cover-sm: 4px;
+    --dd-r-cover-lg: 8px;
+    --dd-r-control: 8px;
+    --dd-r-card: 12px;
+    --dd-r-pill: 999px;
+
+    --dd-touch: 44px;
 }
 
-body {
-    background: var(--dd-bg);
-    color: var(--dd-text);
-}
+html, body { background: var(--dd-bg); color: var(--dd-text); }
 
 // ---- Page shell -----------------------------------------------------------
 .dd-shell {
     min-height: 100vh;
     background: var(--dd-bg);
     color: var(--dd-text);
-    font-family: 'Gotham', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    font-size: 16px;
+    font-family: var(--dd-font);
+    font-size: var(--dd-fs-md);
     line-height: 1.5;
     text-align: left;
     -webkit-text-size-adjust: 100%;
 
-    h1, h2, h3, h4, h5 { color: var(--dd-text); font-family: inherit; }
-    h4 { font-size: 1.1rem; font-weight: 700; margin: 0 0 4px; }
-    h5 { font-size: 1rem; font-weight: 700; }
-    p { margin: 0 0 8px; }
+    h1, h2, h3, h4, h5 { color: var(--dd-text); font-family: inherit; margin: 0; }
+    p { margin: 0 0 var(--dd-s2); }
     a { color: var(--dd-accent); }
-
-    input[type='text'], input[type='password'], input[type='number'],
-    input[type='email'], input[type='url'], input:not([type]), select, textarea {
-        background: var(--dd-surface-2);
-        color: var(--dd-text);
-        border: 1px solid #444;
-        border-radius: var(--dd-radius-sm);
-        padding: 6px 10px;
-        min-height: 36px;
-        max-width: 100%;
-        font-size: 0.95rem;
-    }
-    input[type='checkbox'], input[type='radio'] { accent-color: var(--dd-accent); width: 16px; height: 16px; vertical-align: -2px; margin-right: 6px; }
-    label { cursor: pointer; }
     table { color: var(--dd-text); }
 }
 
@@ -62,18 +79,18 @@ body {
 .dd-nav {
     position: sticky;
     top: 0;
-    z-index: 20;
-    background: rgba(18, 18, 18, 0.92);
+    z-index: 30;
+    background: rgba(18, 18, 18, 0.94);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--dd-border);
 
     &-inner {
-        max-width: 1100px;
+        max-width: 1200px;
         margin: 0 auto;
-        padding: 0 16px;
+        padding: 0 var(--dd-s4);
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--dd-s1);
         overflow-x: auto;
         scrollbar-width: none;
         &::-webkit-scrollbar { display: none; }
@@ -83,7 +100,7 @@ body {
         font-weight: 800;
         color: var(--dd-text) !important;
         text-decoration: none !important;
-        padding: 14px 12px 14px 0;
+        padding: 14px var(--dd-s3) 14px 0;
         white-space: nowrap;
         span { color: var(--dd-accent); }
     }
@@ -91,8 +108,11 @@ body {
     &-link {
         color: var(--dd-muted) !important;
         text-decoration: none !important;
-        padding: 14px 10px;
-        font-size: 0.9rem;
+        padding: 0 10px;
+        min-height: 50px;
+        display: inline-flex;
+        align-items: center;
+        font-size: var(--dd-fs-sm);
         font-weight: 600;
         white-space: nowrap;
         border-bottom: 2px solid transparent;
@@ -101,74 +121,479 @@ body {
     }
 }
 
-.dd-container {
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 28px 16px 64px;
-}
-
-.dd-title { font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 800; margin: 0 0 4px; }
-.dd-lead { color: var(--dd-muted); margin: 0 0 24px; }
-.dd-muted { color: var(--dd-muted); }
-
-.dd-notice {
-    border-radius: var(--dd-radius-sm);
-    padding: 10px 14px;
-    margin-bottom: 16px;
-    font-size: 0.95rem;
-    &.ok { background: rgba(29, 185, 84, 0.12); border: 1px solid rgba(29, 185, 84, 0.4); color: #7ce7a1; }
-    &.err { background: rgba(255, 107, 107, 0.1); border: 1px solid rgba(255, 107, 107, 0.4); color: var(--dd-danger); }
-}
-
-.dd-center { display: flex; justify-content: center; padding: 64px 0; }
-
-// ---- Buttons --------------------------------------------------------------
-// .spotify-button is used everywhere; give it one consistent, sane size.
-.spotify-button {
-    background-color: var(--dd-accent);
-    border: 1px solid transparent;
-    color: #000 !important;
-    font-weight: 700;
-    font-size: 0.95rem !important;
-    line-height: 1.2;
-    padding: 10px 20px !important;
-    border-radius: 999px;
-    margin: 0;
-    text-decoration: none !important;
-    display: inline-block;
-    cursor: pointer;
-    transition: background-color 0.12s, transform 0.12s;
-    outline: none;
-    &:hover { background-color: var(--dd-accent-hover) !important; color: #000 !important; }
-    &:active { background-color: var(--dd-accent-press) !important; transform: scale(0.98); }
-    &:disabled, &[disabled] { background-color: #3a3a3a !important; color: #888 !important; cursor: not-allowed; transform: none; }
-    &:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-
-    &.spotify-red {
-        background-color: transparent !important;
-        border-color: var(--dd-danger);
-        color: var(--dd-danger) !important;
-        &:hover { background-color: rgba(255, 107, 107, 0.12) !important; color: var(--dd-danger) !important; }
+// Fade on the right edge hints that the nav scrolls on phones.
+@media (max-width: 760px) {
+    .dd-nav::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        top: 0;
+        bottom: 1px;
+        width: 32px;
+        pointer-events: none;
+        background: linear-gradient(to right, rgba(18, 18, 18, 0), rgba(18, 18, 18, 0.95));
     }
 }
 
-.dd-btn-ghost {
-    background: transparent;
-    color: var(--dd-text);
-    border: 1px solid #555;
-    border-radius: 999px;
-    padding: 9px 18px;
-    font-size: 0.95rem;
-    font-weight: 600;
-    cursor: pointer;
-    line-height: 1.2;
-    text-decoration: none !important;
-    display: inline-block;
-    &:hover { border-color: #fff; color: #fff !important; }
-    &:disabled { opacity: 0.5; cursor: not-allowed; }
+.dd-container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: var(--dd-s6) var(--dd-s4) 80px;
 }
 
-.dd-btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+.dd-pagehead { margin-bottom: var(--dd-s5); }
+.dd-title { font-size: var(--dd-fs-2xl); font-weight: 800; line-height: 1.15; margin: 0 0 var(--dd-s1); }
+.dd-lead { color: var(--dd-muted); margin: 0; max-width: 46em; }
+.dd-muted { color: var(--dd-muted); }
+.dd-help { color: var(--dd-muted); font-size: var(--dd-fs-sm); line-height: 1.5; margin: 0 0 var(--dd-s3); max-width: 60em; }
+.dd-center { display: flex; justify-content: center; padding: 64px 0; }
+
+.dd-footer {
+    margin-top: var(--dd-s7);
+    padding-top: var(--dd-s4);
+    border-top: 1px solid var(--dd-border);
+    color: var(--dd-muted);
+    font-size: var(--dd-fs-xs);
+}
+
+@media (max-width: 600px) {
+    .dd-container { padding-top: var(--dd-s5); }
+    .dd-title { font-size: var(--dd-fs-xl); }
+}
+
+// ---- Cards ----------------------------------------------------------------
+.dd-card {
+    background: var(--dd-surface);
+    border: 1px solid var(--dd-border);
+    border-radius: var(--dd-r-card);
+    padding: var(--dd-s5);
+    margin-bottom: var(--dd-s4);
+
+    &-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--dd-s3);
+        margin-bottom: var(--dd-s3);
+    }
+    &-title { font-size: var(--dd-fs-lg); font-weight: 700; line-height: 1.3; }
+    &-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--dd-s3);
+        margin-top: var(--dd-s4);
+    }
+    &.tight { padding: var(--dd-s4); }
+}
+
+@media (max-width: 600px) {
+    .dd-card { padding: var(--dd-s4); }
+}
+
+.dd-subhead { font-size: var(--dd-fs-md); font-weight: 700; margin: var(--dd-s4) 0 var(--dd-s2); }
+.dd-divider { border: 0; border-top: 1px solid var(--dd-border); margin: var(--dd-s4) 0; }
+
+.dd-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--dd-s4);
+    @media (max-width: 760px) { grid-template-columns: 1fr; }
+}
+
+.dd-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: var(--dd-s3);
+    margin-bottom: var(--dd-s4);
+}
+.dd-tile {
+    background: var(--dd-surface);
+    border: 1px solid var(--dd-border);
+    border-radius: var(--dd-r-card);
+    padding: var(--dd-s4);
+    .dd-tile-label { color: var(--dd-muted); font-size: var(--dd-fs-sm); }
+    .dd-tile-value { font-size: 2rem; font-weight: 800; line-height: 1.2; margin: var(--dd-s1) 0; }
+    .dd-tile-hint { color: var(--dd-muted); font-size: var(--dd-fs-xs); }
+}
+
+// ---- Tabs -----------------------------------------------------------------
+.dd-tabs {
+    display: flex;
+    gap: var(--dd-s2);
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-bottom: var(--dd-s5);
+    &::-webkit-scrollbar { display: none; }
+}
+.dd-tab {
+    flex: none;
+    min-height: 40px;
+    padding: 0 var(--dd-s4);
+    border-radius: var(--dd-r-pill);
+    border: 1px solid var(--dd-border-strong);
+    background: transparent;
+    color: var(--dd-text);
+    font-family: inherit;
+    font-size: var(--dd-fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+    &:hover { border-color: #fff; }
+    &[aria-selected='true'] { background: var(--dd-text); border-color: var(--dd-text); color: #000; }
+    .dd-tab-count { margin-left: 6px; opacity: 0.7; }
+}
+
+// ---- Buttons --------------------------------------------------------------
+.dd-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--dd-s2);
+    min-height: var(--dd-touch);
+    padding: 0 22px;
+    border-radius: var(--dd-r-pill);
+    border: 1px solid transparent;
+    font-family: inherit;
+    font-size: var(--dd-fs-sm);
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none !important;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.12s, border-color 0.12s, transform 0.12s;
+
+    &:active:not(:disabled) { transform: scale(0.98); }
+    &:disabled { cursor: not-allowed; opacity: 0.45; }
+
+    &.primary { background: var(--dd-accent); color: #000 !important; }
+    &.primary:hover:not(:disabled) { background: var(--dd-accent-hover); }
+    &.secondary { background: transparent; border-color: var(--dd-border-strong); color: var(--dd-text) !important; }
+    &.secondary:hover:not(:disabled) { border-color: #fff; }
+    &.danger { background: transparent; border-color: var(--dd-danger); color: var(--dd-danger) !important; }
+    &.danger:hover:not(:disabled) { background: var(--dd-danger-soft); }
+    &.ghost { background: transparent; color: var(--dd-text) !important; padding: 0 var(--dd-s3); }
+    &.ghost:hover:not(:disabled) { background: var(--dd-surface-3); }
+    &.link {
+        background: none;
+        min-height: 32px;
+        padding: 0 var(--dd-s1);
+        color: var(--dd-accent) !important;
+        font-weight: 600;
+        &:hover:not(:disabled) { text-decoration: underline !important; }
+    }
+    &.sm { min-height: 36px; padding: 0 var(--dd-s4); font-size: var(--dd-fs-xs); }
+    &.lg { min-height: 52px; padding: 0 var(--dd-s6); font-size: var(--dd-fs-md); }
+    &.block { width: 100%; }
+}
+
+// Legacy class still used in a few places; same look as .dd-btn.primary.
+.spotify-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--dd-touch);
+    padding: 0 22px !important;
+    border-radius: var(--dd-r-pill);
+    border: 1px solid transparent;
+    background-color: var(--dd-accent);
+    color: #000 !important;
+    font-family: var(--dd-font);
+    font-size: var(--dd-fs-sm) !important;
+    font-weight: 700;
+    text-decoration: none !important;
+    margin: 0;
+    cursor: pointer;
+    &:hover:not(:disabled) { background-color: var(--dd-accent-hover) !important; }
+    &:disabled { opacity: 0.45; cursor: not-allowed; }
+}
+
+.dd-btn-row { display: flex; flex-wrap: wrap; gap: var(--dd-s3); align-items: center; }
+
+// ---- Forms ----------------------------------------------------------------
+.dd-input, .dd-select {
+    width: 100%;
+    min-height: var(--dd-touch);
+    background: var(--dd-surface-2);
+    color: var(--dd-text);
+    border: 1px solid var(--dd-border-strong);
+    border-radius: var(--dd-r-control);
+    padding: 0 var(--dd-s3);
+    font-family: inherit;
+    font-size: var(--dd-fs-md);
+    &::placeholder { color: #8f8f8f; }
+    &:focus { outline: none; border-color: #fff; }
+    &:disabled { opacity: 0.5; }
+    &.inline { width: auto; min-width: 80px; }
+}
+.dd-select { appearance: auto; }
+
+.dd-field {
+    display: block;
+    margin-bottom: var(--dd-s4);
+    .dd-field-label { display: block; font-size: var(--dd-fs-sm); font-weight: 600; margin-bottom: 6px; }
+    .dd-field-hint { display: block; color: var(--dd-muted); font-size: var(--dd-fs-xs); margin-top: 6px; }
+}
+
+.dd-inline-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--dd-s2) var(--dd-s3);
+    margin-bottom: var(--dd-s4);
+    font-size: var(--dd-fs-sm);
+}
+
+// Checkbox / radio row: control, title, description.
+.dd-check {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 2px var(--dd-s3);
+    align-items: start;
+    padding: var(--dd-s3) 0;
+    cursor: pointer;
+    input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--dd-accent); cursor: pointer; }
+    .dd-check-title { font-weight: 600; }
+    .dd-check-desc { grid-column: 2; color: var(--dd-muted); font-size: var(--dd-fs-sm); }
+    &.disabled { opacity: 0.5; cursor: not-allowed; }
+    & + .dd-check { border-top: 1px solid var(--dd-border); }
+}
+
+.dd-details {
+    border-top: 1px solid var(--dd-border);
+    margin-top: var(--dd-s4);
+    > summary {
+        list-style: none;
+        cursor: pointer;
+        min-height: var(--dd-touch);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-weight: 600;
+        &::-webkit-details-marker { display: none; }
+        &::after { content: '+'; font-size: 1.25rem; color: var(--dd-muted); }
+    }
+    &[open] > summary::after { content: '–'; }
+}
+
+// ---- Chips, tags, notices -------------------------------------------------
+.dd-chips { display: flex; flex-wrap: wrap; gap: var(--dd-s2); margin-bottom: var(--dd-s3); }
+.dd-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 36px;
+    padding: 0 6px 0 14px;
+    border-radius: var(--dd-r-pill);
+    background: var(--dd-surface-3);
+    font-size: var(--dd-fs-sm);
+    button {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 0;
+        background: none;
+        color: var(--dd-muted);
+        font-size: 1rem;
+        cursor: pointer;
+        &:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    }
+}
+.dd-filterchip {
+    min-height: 36px;
+    padding: 0 var(--dd-s4);
+    border-radius: var(--dd-r-pill);
+    border: 0;
+    background: var(--dd-surface-3);
+    color: var(--dd-text);
+    font-family: inherit;
+    font-size: var(--dd-fs-sm);
+    cursor: pointer;
+    &[aria-pressed='true'] { background: var(--dd-accent); color: #000; font-weight: 700; }
+}
+
+.dd-tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: var(--dd-r-pill);
+    font-size: var(--dd-fs-xs);
+    font-weight: 600;
+    background: var(--dd-surface-3);
+    color: var(--dd-text);
+    white-space: nowrap;
+    &.green { background: var(--dd-accent-soft); color: #5ee28f; }
+    &.red { background: var(--dd-danger-soft); color: var(--dd-danger); }
+    &.amber { background: var(--dd-warn-soft); color: var(--dd-warn); }
+}
+
+.dd-notice {
+    border-radius: var(--dd-r-control);
+    padding: var(--dd-s3) var(--dd-s4);
+    margin-bottom: var(--dd-s4);
+    font-size: var(--dd-fs-sm);
+    border: 1px solid transparent;
+    &.ok { background: var(--dd-accent-soft); border-color: rgba(29, 185, 84, 0.4); color: #7ce7a1; }
+    &.err { background: var(--dd-danger-soft); border-color: rgba(243, 114, 127, 0.4); color: var(--dd-danger); }
+    &.warn { background: var(--dd-warn-soft); border-color: rgba(255, 164, 43, 0.4); color: var(--dd-warn); }
+}
+
+// Toast for save confirmations, so the message is seen without scrolling.
+.dd-toast {
+    position: fixed;
+    left: 50%;
+    bottom: var(--dd-s5);
+    transform: translateX(-50%);
+    z-index: 50;
+    max-width: calc(100vw - 32px);
+    margin: 0;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    background: #1f3b2a;
+    &.err { background: #3b1f23; }
+}
+
+.dd-empty {
+    color: var(--dd-muted);
+    font-size: var(--dd-fs-sm);
+    padding: var(--dd-s4);
+    border: 1px dashed var(--dd-border-strong);
+    border-radius: var(--dd-r-control);
+    text-align: center;
+}
+
+// ---- Covers and track rows --------------------------------------------------
+// Spotify artwork: never cropped, overlaid or distorted; rounded 4px (small)
+// or 8px (large). Covers are square, so a square box shows them whole.
+.dd-cover {
+    flex: none;
+    display: block;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: var(--dd-surface-3);
+    border-radius: var(--dd-r-cover-sm);
+    &.lg { border-radius: var(--dd-r-cover-lg); }
+}
+.dd-cover-blank {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--dd-muted);
+}
+
+.dd-tracks { margin: 0; padding: 0; list-style: none; }
+.dd-track {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: var(--dd-s3);
+    align-items: center;
+    padding: var(--dd-s2);
+    margin: 0 calc(var(--dd-s2) * -1);
+    border-radius: var(--dd-r-control);
+    &:hover { background: var(--dd-surface-2); }
+    &-main { min-width: 0; }
+    &-title {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        a { color: var(--dd-text); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+    }
+    &-sub {
+        color: var(--dd-muted);
+        font-size: var(--dd-fs-sm);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    &-tags { display: flex; flex-wrap: wrap; gap: var(--dd-s1); margin-top: var(--dd-s1); }
+    &-actions { display: flex; align-items: center; gap: 2px; }
+    &.added { box-shadow: inset 3px 0 0 var(--dd-accent); }
+    &.removed { box-shadow: inset 3px 0 0 var(--dd-danger); opacity: 0.75; }
+    &-why { grid-column: 2 / -1; color: var(--dd-muted); font-size: var(--dd-fs-sm); margin: 0; padding-left: 18px; }
+}
+.dd-icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 0;
+    background: none;
+    color: var(--dd-muted);
+    cursor: pointer;
+    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    &:hover:not(:disabled) { background: var(--dd-surface-3); color: #fff; }
+    &[aria-pressed='true'] { color: var(--dd-accent); }
+    &:disabled { opacity: 0.4; cursor: not-allowed; }
+}
+
+// ---- Range sliders --------------------------------------------------------
+.dd-range {
+    padding: var(--dd-s3) 0;
+    & + .dd-range { border-top: 1px solid var(--dd-border); }
+    &-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--dd-s3); }
+    &-title { font-weight: 700; }
+    &-value { font-variant-numeric: tabular-nums; color: var(--dd-muted); font-size: var(--dd-fs-sm); white-space: nowrap; }
+    &.changed .dd-range-value { color: var(--dd-accent); font-weight: 700; }
+    &-what { color: var(--dd-muted); font-size: var(--dd-fs-sm); margin: 2px 0 0; }
+    &-ends {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--dd-s4);
+        color: var(--dd-muted);
+        font-size: var(--dd-fs-xs);
+        span:last-child { text-align: right; }
+    }
+    .MuiSlider-root { color: var(--dd-accent); padding: 18px 0 14px; }
+    .MuiSlider-rail { background: #555; opacity: 1; height: 4px; border-radius: 2px; }
+    .MuiSlider-track { height: 4px; border-radius: 2px; }
+    .MuiSlider-thumb { width: 18px; height: 18px; margin-top: -7px; margin-left: -9px; background: #fff; }
+    .MuiSlider-valueLabel { font-family: var(--dd-font); }
+}
+
+// ---- Preview two-column layout ---------------------------------------------
+.dd-split {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: var(--dd-s5);
+    align-items: start;
+    &-side { position: sticky; top: 66px; max-height: calc(100vh - 82px); overflow-y: auto; }
+    @media (max-width: 900px) {
+        grid-template-columns: 1fr;
+        &-side { position: static; max-height: none; overflow: visible; }
+    }
+}
+
+// ---- Stepper (onboarding) ---------------------------------------------------
+.dd-steps { display: flex; gap: 6px; margin: 0 0 var(--dd-s5); }
+.dd-step { flex: 1; height: 4px; border-radius: 2px; background: var(--dd-surface-3); &.done { background: var(--dd-accent); } }
+
+// ---- Seed counter (Regler) ---------------------------------------------------
+.dd-seeds { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--dd-s2); }
+.dd-seed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--dd-s2);
+    padding: var(--dd-s2) var(--dd-s2) var(--dd-s2) var(--dd-s4);
+    border-radius: var(--dd-r-control);
+    background: var(--dd-surface-2);
+    &.on { box-shadow: inset 0 0 0 1px var(--dd-accent); }
+    .dd-seed-count { min-width: 20px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+}
+
+// ---- Data table (admin) ----------------------------------------------------
+.dd-table {
+    width: 100%;
+    border-collapse: collapse;
+    th { color: var(--dd-muted); font-size: var(--dd-fs-xs); font-weight: 600; text-align: left; padding: var(--dd-s2); }
+    td { padding: var(--dd-s3) var(--dd-s2); border-top: 1px solid var(--dd-border); vertical-align: top; }
+}
+@media (max-width: 640px) {
+    .dd-table thead { display: none; }
+    .dd-table tr { display: block; border-top: 1px solid var(--dd-border); padding: var(--dd-s3) 0; }
+    .dd-table td { display: block; border: 0; padding: 2px 0; }
+}
 
 // ---- Landing / login ------------------------------------------------------
 .dd-landing {
@@ -176,49 +601,234 @@ body {
     display: flex;
     background: var(--dd-bg);
     color: var(--dd-text);
-    font-family: 'Gotham', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--dd-font);
 
     &-text {
-        flex: 1 1 auto;
+        flex: 1 1 50%;
         min-width: 0;
-        padding: 48px clamp(20px, 6vw, 80px);
+        padding: var(--dd-s7) clamp(20px, 6vw, 80px);
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 14px;
+        gap: var(--dd-s4);
         text-align: left;
     }
-    h1 { font-size: clamp(2.2rem, 5vw, 4rem); font-weight: 800; line-height: 1.05; margin: 0; }
+    h1 { font-size: clamp(2.4rem, 5.5vw, 4.5rem); font-weight: 800; line-height: 1.02; margin: 0; }
     h1 span { color: var(--dd-accent); display: block; }
     .dd-landing-sub { color: var(--dd-muted); font-size: 1.1rem; max-width: 34em; margin: 0; }
-    .dd-landing-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
-    .spotify-button.big { font-size: 1.1rem !important; padding: 14px 28px !important; }
-
+    .dd-landing-actions { display: flex; flex-wrap: wrap; gap: var(--dd-s3); }
 }
-
-.dd-btn-ghost { color: var(--dd-text) !important; }
 
 .dd-status {
     background: var(--dd-surface);
     border: 1px solid var(--dd-border);
-    border-radius: var(--dd-radius);
-    padding: 14px 16px;
+    border-radius: var(--dd-r-card);
+    padding: var(--dd-s4);
     max-width: 34em;
     p { margin: 0; }
-    .dd-status-title { margin-bottom: 4px !important; }
-    .dd-status-title { font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .dd-status-title { font-weight: 700; display: flex; align-items: center; gap: var(--dd-s2); margin-bottom: var(--dd-s1); }
     .dd-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dd-accent); display: inline-block; }
 }
 
 @media (max-width: 860px) {
-    .dd-landing-text { padding: 28px 20px 48px; }
+    .dd-landing-text { padding: var(--dd-s6) 20px var(--dd-s7); }
 }
 
 @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
 }
 
-// Old cover wall (flush squares, right edge) inside the new landing layout.
-.dd-landing .discoverDailyRightColumn { flex: none; height: 100vh; overflow: hidden; }
-.dd-landing .imageRow { display: flex; }
-.dd-landing .imageCol img { display: block; height: 100%; object-fit: cover; background: var(--dd-surface-2); }
+// ---- Cover strips: vertical, offset columns that drift downwards ----------
+.dd-strips {
+    display: flex;
+    gap: var(--dd-s3);
+    height: 100%;
+    overflow: hidden;
+    padding: 0 var(--dd-s3);
+    // soft fade at top and bottom so tiles don't start at a hard edge
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%);
+}
+.dd-strip {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    padding: var(--dd-s2);
+    background: var(--dd-surface);
+    border-radius: var(--dd-r-card);
+}
+.dd-strip-track {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dd-s2);
+    // the track holds the strip twice; moving it by half loops seamlessly
+    animation: dd-strip-down 90s linear infinite;
+    will-change: transform;
+}
+// offset the strips against each other and vary the speed a little
+.dd-strip-0 .dd-strip-track { animation-duration: 95s;  animation-delay: -10s; }
+.dd-strip-1 .dd-strip-track { animation-duration: 80s;  animation-delay: -47s; }
+.dd-strip-2 .dd-strip-track { animation-duration: 105s; animation-delay: -25s; }
+.dd-strip-3 .dd-strip-track { animation-duration: 88s;  animation-delay: -66s; }
+
+@keyframes dd-strip-down {
+    from { transform: translateY(-50%); }
+    to   { transform: translateY(0); }
+}
+
+.dd-strip-tile {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: var(--dd-r-cover-lg);
+    overflow: hidden;
+    background: linear-gradient(100deg, var(--dd-surface-2) 30%, var(--dd-surface-3) 50%, var(--dd-surface-2) 70%);
+    background-size: 300% 100%;
+    animation: dd-shimmer 1.6s ease-in-out infinite;
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        opacity: 0;
+        transition: opacity .5s ease;
+    }
+    &.loaded { animation: none; background: var(--dd-surface-2); }
+    &.loaded img { opacity: 1; }
+}
+@keyframes dd-shimmer {
+    from { background-position: 100% 0; }
+    to   { background-position: 0 0; }
+}
+
+// 4 strips on wide screens, 3 on medium, 2 on small
+@media (max-width: 1100px) { .dd-strips.cols-4 .dd-strip-3 { display: none; } }
+@media (max-width: 860px) { .dd-strips .dd-strip-2 { display: none; } }
+
+// Landing (logged out / login): strips fill the right half
+.dd-landing .dd-strips {
+    flex: 0 0 auto;
+    .dd-strip { flex: 0 0 clamp(104px, 10vw, 140px); }
+    height: 100vh;
+    position: sticky;
+    top: 0;
+    padding: 0 var(--dd-s4) 0 0;
+}
+@media (max-width: 760px) {
+    // on phones the strips become a short band above the text
+    .dd-landing { flex-direction: column-reverse; }
+    .dd-landing .dd-strips { height: 38vh; position: static; flex: none; padding: 0 var(--dd-s3); }
+    .dd-landing .dd-strips .dd-strip-2 { display: block; }
+    .dd-landing .dd-strips .dd-strip { flex: 1 1 0; }
+}
+
+// A low band of strips used as a page backdrop (e.g. Home with own covers)
+.dd-strips.band { height: 220px; margin-bottom: var(--dd-s5); }
+
+@media (prefers-reduced-motion: reduce) {
+    .dd-strip-track { animation: none; }
+    .dd-strip-tile { animation: none; }
+}
+
+// ---- Small shared pieces -----------------------------------------------------
+.dd-btn-row { display: flex; flex-wrap: wrap; gap: var(--dd-s2); align-items: center; }
+.dd-working { display: flex; align-items: center; gap: var(--dd-s3); color: var(--dd-muted); padding: var(--dd-s4) 0; }
+.dd-diff { display: flex; flex-wrap: wrap; gap: var(--dd-s2); margin-bottom: var(--dd-s3); }
+.dd-split-main { min-width: 0; }
+.dd-split-side .dd-card { margin-bottom: 0; }
+.dd-split-side .dd-card-foot { position: sticky; bottom: 0; background: var(--dd-surface); padding-top: var(--dd-s3); }
+
+// Seed songs as a row of small covers with titles
+.dd-seedrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--dd-s2);
+    margin-bottom: var(--dd-s3);
+    .dd-help { margin: 0 var(--dd-s1) 0 0; }
+}
+.dd-seedrow-item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--dd-s2);
+    max-width: 220px;
+    padding: 4px 10px 4px 4px;
+    border-radius: var(--dd-r-pill);
+    background: var(--dd-surface-2);
+    font-size: var(--dd-fs-sm);
+    span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+// Sticky bar with unsaved changes (Filters)
+.dd-savebar {
+    position: sticky;
+    bottom: var(--dd-s3);
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--dd-s3);
+    margin-top: var(--dd-s4);
+    padding: var(--dd-s3) var(--dd-s4);
+    border-radius: var(--dd-r-card);
+    background: var(--dd-surface-2);
+    border: 1px solid var(--dd-border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    &[data-dirty="false"] { position: static; box-shadow: none; background: var(--dd-surface); }
+    .dd-savebar-text { color: var(--dd-muted); font-size: var(--dd-fs-sm); }
+}
+.dd-muted { color: var(--dd-muted); font-size: var(--dd-fs-sm); }
+.dd-track.nocover { grid-template-columns: minmax(0, 1fr) auto; }
+
+// ---- Stats ---------------------------------------------------------------
+.dd-grid-2 > .dd-card { margin-bottom: 0; }
+.dd-grid-2 + .dd-card, .dd-grid-2 + .dd-grid-2, .dd-card + .dd-grid-2 { margin-top: var(--dd-s4); }
+.dd-rate {
+    display: grid;
+    grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--dd-s3);
+    padding: 5px 0;
+    font-size: var(--dd-fs-sm);
+    &-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    &-bar { height: 8px; border-radius: 4px; background: var(--dd-surface-3); overflow: hidden; }
+    &-bar span { display: block; height: 100%; background: var(--dd-accent); border-radius: 4px; }
+    &-num { color: var(--dd-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.dd-weeks { display: flex; align-items: flex-end; gap: var(--dd-s2); height: 150px; }
+.dd-week { flex: 1; text-align: center; }
+.dd-week-bar {
+    height: 120px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    border-radius: 4px;
+    overflow: hidden;
+    .rest { background: var(--dd-surface-3); }
+    .liked { background: var(--dd-accent); }
+}
+.dd-week-label { color: var(--dd-muted); font-size: var(--dd-fs-xs); margin-top: 4px; }
+.dd-heat-wrap { overflow-x: auto; margin-bottom: var(--dd-s3); }
+.dd-heat {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 3px;
+    font-size: var(--dd-fs-xs);
+    th { color: var(--dd-muted); font-weight: 500; text-align: center; }
+    th[scope="row"] { color: var(--dd-text); text-align: left; white-space: nowrap; padding-right: var(--dd-s2); font-size: var(--dd-fs-sm); }
+    td { min-width: 34px; height: 24px; text-align: center; border-radius: 4px; background: var(--dd-surface-2); }
+    td.on { background: rgba(29, 185, 84, var(--heat)); color: #fff; }
+    .num { text-align: right; color: var(--dd-muted); background: none; }
+}
+.dd-scores {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    li { display: flex; justify-content: space-between; gap: var(--dd-s3); padding: 5px 0; border-top: 1px solid var(--dd-border); font-size: var(--dd-fs-sm); }
+    li:first-child { border-top: 0; }
+    .pos { color: var(--dd-accent); font-variant-numeric: tabular-nums; }
+    .neg { color: var(--dd-danger); font-variant-numeric: tabular-nums; }
+}
+
+.dd-seed .dd-btn-row { flex-wrap: nowrap; gap: var(--dd-s1); }
+.dd-seed-label { display: flex; flex-direction: column; min-width: 0; }

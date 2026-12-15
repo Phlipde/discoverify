@@ -1,36 +1,9 @@
-/* eslint-disable react/button-has-type */
+/* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
+import { Button, Card, Field, Help } from '../components/ui';
 
-const box = {
-  background: '#181818',
-  borderRadius: 8,
-  padding: '16px 20px',
-  marginBottom: 16,
-  color: '#fff',
-  textAlign: 'left',
-};
-const small = { color: '#b3b3b3', fontSize: 13 };
-const input = {
-  background: '#282828',
-  border: '1px solid #3a3a3a',
-  borderRadius: 4,
-  color: '#fff',
-  padding: '4px 8px',
-  width: '100%',
-};
-const btn = {
-  background: '#1db954',
-  border: 'none',
-  borderRadius: 14,
-  color: '#fff',
-  padding: '4px 16px',
-  fontSize: 13,
-  marginRight: 8,
-  cursor: 'pointer',
-};
-
-const SOURCE_TEXT = { admin: 'hier gesetzt', env: 'aus Umgebungsvariable', unset: 'nicht gesetzt' };
+const SOURCE_TEXT = { admin: 'set here', env: 'from environment', unset: 'not set' };
 
 export default function ServerSettings({ me, onMessage, onError }) {
   const [items, setItems] = useState(null);
@@ -52,7 +25,7 @@ export default function ServerSettings({ me, onMessage, onError }) {
       const res = await DiscoverDailyHelper.admin('saveSettings', me.userId, me.refreshToken, { values: edits });
       setItems(res.settings);
       setEdits({});
-      onMessage('Einstellungen gespeichert. Der Zeitplan gilt sofort, SMTP ab der nächsten Mail.');
+      onMessage('Settings saved. The schedule applies right away, SMTP from the next mail.');
     } catch (e) {
       onError(e.message);
     } finally {
@@ -61,38 +34,49 @@ export default function ServerSettings({ me, onMessage, onError }) {
   };
 
   const groups = [...new Set(items.map((i) => i.group))];
+  const changed = Object.keys(edits).length;
   return (
-    <div style={box}>
-      <h4>Server-Einstellungen</h4>
-      <p style={small}>
-        Hier gesetzte Werte gelten vor den Umgebungsvariablen. Leer speichern entfernt den Wert (dann gilt wieder die
-        Umgebungsvariable). Geheime Werte werden verschlüsselt gespeichert und nie angezeigt.
-      </p>
-      {groups.map((g) => (
-        <div key={g} style={{ marginBottom: 14 }}>
-          <div style={{ fontWeight: 600, marginBottom: 6 }}>{g}</div>
-          {items
-            .filter((i) => i.group === g)
-            .map((i) => (
-              <label key={i.key} style={{ display: 'block', marginBottom: 8 }}>
-                <span style={{ fontSize: 13 }}>
-                  {i.label} <span style={small}>({SOURCE_TEXT[i.source]})</span>
-                </span>
-                <input
-                  style={input}
-                  type={i.secret ? 'password' : 'text'}
-                  autoComplete="off"
-                  placeholder={i.secret ? (i.isSet ? '•••••• (gesetzt, zum Ändern neu eingeben)' : '') : i.placeholder}
-                  value={edits[i.key] !== undefined ? edits[i.key] : i.value}
-                  onChange={(e) => setEdits({ ...edits, [i.key]: e.target.value })}
-                />
-              </label>
-            ))}
+    <Card
+      title="Server settings"
+      footer={(
+        <div className="dd-btn-row">
+          <Button variant="primary" disabled={busy || !changed} onClick={save}>
+            {busy ? 'Saving…' : 'Save'}
+          </Button>
+          {changed ? <Button variant="ghost" disabled={busy} onClick={() => setEdits({})}>Discard</Button> : null}
         </div>
-      ))}
-      <button style={btn} disabled={busy || !Object.keys(edits).length} onClick={save}>
-        {busy ? 'Speichert…' : 'Speichern'}
-      </button>
-    </div>
+      )}
+    >
+      <Help>
+        Values set here win over environment variables. Saving a field empty removes it, so the
+        environment variable applies again. Secrets are stored encrypted and never shown.
+      </Help>
+      {groups.map((g, gi) => {
+        const own = items.filter((i) => i.group === g);
+        const setCount = own.filter((i) => i.source !== 'unset').length;
+        return (
+          <details key={g} className="dd-details" open={gi === 0}>
+            <summary>
+              {g}
+              <span className="dd-muted">{` · ${setCount} of ${own.length} set`}</span>
+            </summary>
+            <div className="dd-grid-2">
+              {own.map((i) => (
+                <Field key={i.key} label={i.label} hint={SOURCE_TEXT[i.source]}>
+                  <input
+                    className="dd-input"
+                    type={i.secret ? 'password' : 'text'}
+                    autoComplete="off"
+                    placeholder={i.secret ? (i.isSet ? '•••••• (set; type to replace)' : '') : i.placeholder}
+                    value={edits[i.key] !== undefined ? edits[i.key] : i.value}
+                    onChange={(e) => setEdits({ ...edits, [i.key]: e.target.value })}
+                  />
+                </Field>
+              ))}
+            </div>
+          </details>
+        );
+      })}
+    </Card>
   );
 }

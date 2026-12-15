@@ -1,621 +1,189 @@
-/* eslint-disable react/button-has-type */
-/* eslint-disable react/destructuring-assignment */
 /* eslint-disable react/prop-types */
-/* eslint-disable react/jsx-props-no-spreading */
-/* eslint-disable camelcase */
-import React, { useEffect, useState, useRef } from 'react';
-import Row from 'react-bootstrap/Row';
-import Col from 'react-bootstrap/Col';
-import { makeStyles } from '@material-ui/core/styles';
-import CircularProgress from '@material-ui/core/CircularProgress';
-import Slider from '@material-ui/core/Slider';
-import Snackbar from '@material-ui/core/Snackbar';
-import MuiAlert from '@material-ui/lab/Alert';
-import Grid from '@material-ui/core/Grid';
-import List from '@material-ui/core/List';
-import ListItem from '@material-ui/core/ListItem';
-import Card from '@material-ui/core/Card';
-import CardHeader from '@material-ui/core/CardHeader';
-import Divider from '@material-ui/core/Divider';
-import ListItemText from '@material-ui/core/ListItemText';
-import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
+import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
-import { images } from './images';
-import SliderInfo from '../components/SliderInfo';
+import { SLIDER_ORDER } from '../helpers/sliderInfo';
+import { Button, Card, Help, RangeField } from '../components/ui';
+
+import Shell from './Shell';
 
 import './discoverDaily.scss';
 
-// eslint-disable-next-line no-unused-vars
-const useStyles = makeStyles((theme) => ({
-  root: {
-    width: 'max-content',
-  },
-  cardHeader: {
-    width: 'max-content',
-    height: 'max-content',
-    padding: 10,
-    overflow: 'none',
-  },
-}));
+// The seeds are a multiset: each kind may be picked more than once, 1–5 in all.
+const SEED_KINDS = [
+  { id: 'ST', label: 'Top tracks', span: 'last 4 weeks' },
+  { id: 'MT', label: 'Top tracks', span: 'last 6 months' },
+  { id: 'AT', label: 'Top tracks', span: 'all time' },
+  { id: 'SA', label: 'Top artists', span: 'last 4 weeks' },
+  { id: 'MA', label: 'Top artists', span: 'last 6 months' },
+  { id: 'AA', label: 'Top artists', span: 'all time' },
+];
+const MAX_SEEDS = 5;
+const MIN_GAP = 20;
+
+const pick = (o) => (o ? {
+  seeds: [...(o.seeds || [])],
+  ...Object.fromEntries(SLIDER_ORDER.map((k) => [k, o[k]])),
+} : null);
 
 export default function DiscoverDailyPlaylistOptions() {
-  const classes = useStyles();
-
-  const seedToString = {
-    ST: 'Short Term Track',
-    MT: 'Medium Term Track',
-    AT: 'All Time Track',
-    SA: 'Short Term Artist',
-    MA: 'Medium Term Artist',
-    AA: 'All Time Artist',
-  };
-
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [imageIndexes, setImageIndexes] = useState([]);
-  const [options, setOptions] = useState({});
-  const [acousticness, setAcousticness] = useState([0, 100]);
-  const [danceability, setDanceability] = useState([0, 100]);
-  const [energy, setEnergy] = useState([0, 100]);
-  const [instrumentalness, setInstrumentalness] = useState([0, 100]);
-  const [popularity, setPopularity] = useState([50, 100]);
-  const [valence, setValence] = useState([0, 100]);
-  const [snackbarOpen, setSnackbarOpen] = useState(false);
-  const [selected, setSelected] = useState(null);
-  const [selectedSide, setSelectedSide] = useState(null);
-  const [selectedIndex, setSelectedIndex] = useState(null);
-  const [seeds, setSeeds] = useState(['AA', 'MA', 'SA', 'AT', 'MT', 'ST']);
-  const [chosenSeeds, setChosenSeeds] = useState([]);
-  const [verticalSeedArrows, setVerticalSeedArrows] = useState(false);
+  const [saved, setSaved] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
 
-  const optionRef = useRef(options);
-
-  const sendToLogin = () => {
-    window.location = `${window.location.origin}/login`;
-  };
-
-  const sendToMain = () => {
-    window.location = window.location.origin;
-  };
-
-  const updatePlaylistOptions = async (usr) => {
-    if (usr.playlistOptions) {
-      setChosenSeeds(usr.playlistOptions.seeds);
-      setAcousticness(usr.playlistOptions.acousticness);
-      setDanceability(usr.playlistOptions.danceability);
-      setEnergy(usr.playlistOptions.energy);
-      setInstrumentalness(usr.playlistOptions.instrumentalness);
-      setPopularity(usr.playlistOptions.popularity);
-      setValence(usr.playlistOptions.valence);
-
-      optionRef.current = {
-        seeds: usr.playlistOptions.seeds,
-        acousticness: usr.playlistOptions.acousticness,
-        danceability: usr.playlistOptions.danceability,
-        energy: usr.playlistOptions.energy,
-        instrumentalness: usr.playlistOptions.instrumentalness,
-        popularity: usr.playlistOptions.popularity,
-        valence: usr.playlistOptions.valence,
-      };
-
-      setOptions(optionRef.current);
-    } else {
-      try {
-        const restoredUser = await DiscoverDailyHelper.restorePlaylistOptions(
-          usr.userId,
-          usr.refreshToken
-        );
-        setUser(restoredUser);
-        updatePlaylistOptions(restoredUser);
-        sessionStorage.setItem(
-          'discoverDaily_user',
-          JSON.stringify(restoredUser)
-        );
-      } catch (e) {
-        if (e.deletedUser) {
-          window.location = `${window.location.origin}/login`;
-          sessionStorage.clear();
-        }
-      }
-    }
-  };
-
-  const getUserState = async () => {
-    const userFromSessionStorage = sessionStorage.getItem('discoverDaily_user');
-
-    if (userFromSessionStorage && userFromSessionStorage !== 'null') {
-      const parsedUser = JSON.parse(userFromSessionStorage);
-      setUser(parsedUser);
-      updatePlaylistOptions(parsedUser);
-      setLoading(false);
-
-      const spotifyUserFromStorage = sessionStorage.getItem(
-        'discoverDaily_spotifyUser'
-      );
-
-      if (!spotifyUserFromStorage || spotifyUserFromStorage === 'null') {
-        try {
-          const accessToken = await DiscoverDailyHelper.getAccessToken(
-            parsedUser.refreshToken
-          );
-          const spotifyUser = await SpotifyHelper.getUserInfo(accessToken);
-          sessionStorage.setItem(
-            'discoverDaily_spotifyUser',
-            JSON.stringify(spotifyUser)
-          );
-        } catch (e) {
-          if (e.deletedUser) {
-            window.location = `${window.location.origin}/login`;
-            sessionStorage.clear();
-          }
-        }
-      }
-
+  const handleError = (e) => {
+    if (e && e.deletedUser) {
+      sessionStorage.clear();
+      window.location = `${window.location.origin}/login`;
       return;
     }
+    setError((e && e.message) || 'Something went wrong.');
+  };
 
-    const code = sessionStorage.getItem('discoverDaily_code');
-    const refreshToken = localStorage.getItem('discoverDaily_refreshToken');
-
-    if (refreshToken && refreshToken !== 'null') {
-      try {
-        const accessToken = await DiscoverDailyHelper.getAccessToken(
-          refreshToken
-        );
-
-        if (accessToken) {
-          const spotifyUser = await SpotifyHelper.getUserInfo(accessToken);
-          sessionStorage.setItem(
-            'discoverDaily_spotifyUser',
-            JSON.stringify(spotifyUser)
-          );
-
-          const usr = (await DiscoverDailyHelper.getUser(spotifyUser.id, accessToken)).user;
-          if (usr && usr.userId) {
-            setUser(usr);
-            updatePlaylistOptions(usr);
-            setLoading(false);
-          } else {
-            sendToMain();
-          }
-
-          return;
-        }
-      } catch (e) {
-        if (e.deletedUser) {
-          window.location = `${window.location.origin}/login`;
-          sessionStorage.clear();
-        }
-      }
-    }
-
-    if (code && code !== 'null') {
-      const {
-        access_token,
-        refresh_token,
-      } = await DiscoverDailyHelper.getRefreshToken(
-        code,
-        getRedirectUri()
-      );
-      localStorage.setItem('discoverDaily_refreshToken', refresh_token || null);
-
-      if (!access_token) sendToLogin();
-
-      const spotifyUser = await SpotifyHelper.getUserInfo(access_token);
-      sessionStorage.setItem(
-        'discoverDaily_spotifyUser',
-        JSON.stringify(spotifyUser)
-      );
-      const usr = (await DiscoverDailyHelper.getUser(spotifyUser.id, access_token)).user;
-      setUser(usr.userId ? usr : null);
-      setLoading(false);
-
-      if (usr && usr.userId) {
-        updatePlaylistOptions(usr);
-        await DiscoverDailyHelper.signupUser(spotifyUser, refresh_token);
-      } else {
-        sendToMain();
-      }
-
-      return;
-    }
-
-    sendToLogin();
+  const load = (usr) => {
+    setUser(usr);
+    sessionStorage.setItem('discoverDaily_user', JSON.stringify(usr));
+    setSaved(pick(usr.playlistOptions));
+    setDraft(pick(usr.playlistOptions));
   };
 
   useEffect(() => {
-    async function init() {
-      const imgIndexes = new Set();
-      while (imgIndexes.size < 16) {
-        const randomNum = Math.floor(Math.random() * images.length);
-        if (!imgIndexes.has(randomNum)) {
-          imgIndexes.add(randomNum);
-        }
-      }
-
-      setImageIndexes([...imgIndexes]);
-
-      await getUserState();
+    const stored = sessionStorage.getItem('discoverDaily_user');
+    if (!stored || stored === 'null') {
+      window.location = `${window.location.origin}/login`;
+      return;
     }
-
-    function handleResize() {
-      if (window.innerWidth <= 1000) {
-        setSeeds(['AA', 'AT', 'MA', 'MT', 'SA', 'ST']);
-      } else {
-        setSeeds(['AA', 'MA', 'SA', 'AT', 'MT', 'ST']);
-      }
-
-      setVerticalSeedArrows(window.innerWidth <= 550);
+    const usr = JSON.parse(stored);
+    if (usr.playlistOptions) {
+      load(usr);
+    } else {
+      DiscoverDailyHelper.restorePlaylistOptions(usr.userId, usr.refreshToken).then(load).catch(handleError);
     }
-
-    // Add event listener
-    window.addEventListener('resize', handleResize);
-
-    // Call handler right away so state gets updated with initial window size
-    handleResize();
-
-    init();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const restoreDefaults = async () => {
+  const run = async (fn, done) => {
+    setBusy(true);
+    setError('');
+    setMessage('');
     try {
-      const usr = await DiscoverDailyHelper.restorePlaylistOptions(
-        user.userId,
-        user.refreshToken
-      );
-      setUser(usr);
-      updatePlaylistOptions(usr);
-      sessionStorage.setItem('discoverDaily_user', JSON.stringify(usr));
+      load(await fn());
+      setMessage(done);
     } catch (e) {
-      if (e.deletedUser) {
-        window.location = `${window.location.origin}/login`;
-        sessionStorage.clear();
-      }
+      handleError(e);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const onSliderChange = (newValue, setter, range) => {
-    if (Math.abs(newValue[0] - newValue[1]) >= 20) {
-      setter(newValue);
-      optionRef.current[range] = newValue;
-      setOptions(optionRef.current);
-    }
+  const lead = 'What your daily songs are built from and how they should sound.';
+  if (!draft) return <Shell title="Sound" lead={lead} loading={!error} error={error} />;
+
+  const count = (id) => draft.seeds.filter((s) => s === id).length;
+  const addSeed = (id) => draft.seeds.length < MAX_SEEDS && setDraft({ ...draft, seeds: [...draft.seeds, id] });
+  const removeSeed = (id) => {
+    const i = draft.seeds.lastIndexOf(id);
+    if (i < 0 || draft.seeds.length <= 1) return;
+    const seeds = draft.seeds.slice();
+    seeds.splice(i, 1);
+    setDraft({ ...draft, seeds });
   };
-
-  const sendUpdatePlaylistOptions = async () => {
-    try {
-      const usr = await DiscoverDailyHelper.updatePlaylistOptions(
-        optionRef.current,
-        user.userId,
-        user.refreshToken
-      );
-      setUser(usr);
-      updatePlaylistOptions(usr);
-      sessionStorage.setItem('discoverDaily_user', JSON.stringify(usr));
-      setSnackbarOpen(true);
-    } catch (e) {
-      if (e.deletedUser) {
-        window.location = `${window.location.origin}/login`;
-        sessionStorage.clear();
-      }
-    }
-  };
-
-  const SpotifySliderThumbComponent = (props) =>
-    optionRef.current[props['aria-labelledby']] ? (
-      <span {...props}>
-        <span>
-          {optionRef.current[props['aria-labelledby']][props['data-index']]}
-        </span>
-      </span>
-    ) : null;
-
-  const select = (value, side, index) => {
-    setSelectedSide(side);
-    setSelected(value);
-    setSelectedIndex(index);
-  };
-
-  const handleSelectRight = () => {
-    optionRef.current.seeds.push(selected);
-    setChosenSeeds(optionRef.current.seeds);
-    setSelected(null);
-    setSelectedSide(null);
-    setSelectedIndex(null);
-  };
-
-  const handleSelectLeft = () => {
-    optionRef.current.seeds.splice(selectedIndex, 1);
-    setChosenSeeds(optionRef.current.seeds);
-    setSelected(null);
-    setSelectedSide(null);
-    setSelectedIndex(null);
-  };
-
-  const customList = (items, side) => (
-    <Card>
-      {side === 'left' ? (
-        <CardHeader
-          className={classes.cardHeader}
-          title="Available Seeds"
-          style={{ padding: '19px 10px' }}
-        />
-      ) : (
-        <CardHeader
-          className={classes.cardHeader}
-          title="Chosen Seeds"
-          subheader={`${chosenSeeds.length}/5 selected`}
-        />
-      )}
-      <Divider />
-      <List dense component="div" role="list" className="seedList">
-        {items.map((value, index) => {
-          const labelId = `transfer-list-item-${value}-label`;
-
-          return (
-            <ListItem
-              key={index}
-              role="listitem"
-              button
-              onClick={() => {
-                select(value, side, index);
-              }}
-              style={{
-                backgroundColor:
-                  selected === value &&
-                  selectedSide === side &&
-                  selectedIndex === index
-                    ? '#4fe383'
-                    : '',
-              }}
-            >
-              <ListItemText id={labelId} primary={seedToString[value]} />
-            </ListItem>
-          );
-        })}
-        <ListItem />
-      </List>
-    </Card>
-  );
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
   return (
-    <div className="DiscoverDailyMain">
-      <Row style={{ width: '100%', margin: '0' }}>
-        <Col style={{ width: '100%', margin: '0' }}>
-          <Col className="discoverDailyLeftColumn">
-            {loading ? (
-              <Row className="playlistOptionsMainRow" style={{ width: '90%' }}>
-                <div style={{ width: 'max-content', margin: '0 auto' }}>
-                  <CircularProgress
-                    className="loadingCircle"
-                    style={{ width: '10vw', height: '10vw' }}
-                  />
-                </div>
-              </Row>
-            ) : (
-              <Col style={{ width: '100%' }}>
-                <Row className="playlistOptionsMainRow">
-                  <h1 style={{ margin: '0' }}>Discover Weekly...</h1>
-                  <h1 style={{ margin: '0' }}>But Daily</h1>
-                </Row>
-                <Row
-                  className="playlistOptionList"
-                  style={{
-                    width: '100%',
-                    margin: '0 1%',
-                    maxHeight: '75vh',
-                    overflowY: 'auto',
-                    overflowX: 'hidden',
-                    padding: '0 8% 0 4%',
-                  }}
-                >
-                  <h3 className="spotifySliderHeader">Acoustics</h3>
-                  <SliderInfo name="acousticness" part="what" />
-                  <Slider
-                    className="spotifySlider"
-                    ThumbComponent={SpotifySliderThumbComponent}
-                    value={acousticness}
-                    onChange={(e, v) =>
-                      onSliderChange(v, setAcousticness, 'acousticness')
-                    }
-                    valueLabelDisplay="auto"
-                    aria-labelledby="acousticness"
-                  />
-                  <SliderInfo name="acousticness" part="ends" />
-                  <h3 className="spotifySliderHeader">Danceability</h3>
-                  <SliderInfo name="danceability" part="what" />
-                  <Slider
-                    className="spotifySlider"
-                    ThumbComponent={SpotifySliderThumbComponent}
-                    value={danceability}
-                    onChange={(e, v) =>
-                      onSliderChange(v, setDanceability, 'danceability')
-                    }
-                    valueLabelDisplay="auto"
-                    aria-labelledby="danceability"
-                  />
-                  <SliderInfo name="danceability" part="ends" />
-                  <h3 className="spotifySliderHeader">Energy</h3>
-                  <SliderInfo name="energy" part="what" />
-                  <Slider
-                    className="spotifySlider"
-                    ThumbComponent={SpotifySliderThumbComponent}
-                    value={energy}
-                    onChange={(e, v) => onSliderChange(v, setEnergy, 'energy')}
-                    valueLabelDisplay="auto"
-                    aria-labelledby="energy"
-                  />
-                  <SliderInfo name="energy" part="ends" />
-                  <h3 className="spotifySliderHeader">Instrumentality</h3>
-                  <SliderInfo name="instrumentalness" part="what" />
-                  <Slider
-                    className="spotifySlider"
-                    ThumbComponent={SpotifySliderThumbComponent}
-                    value={instrumentalness}
-                    onChange={(e, v) =>
-                      onSliderChange(v, setInstrumentalness, 'instrumentalness')
-                    }
-                    valueLabelDisplay="auto"
-                    aria-labelledby="instrumentalness"
-                  />
-                  <SliderInfo name="instrumentalness" part="ends" />
-                  <h3 className="spotifySliderHeader">Popularity</h3>
-                  <SliderInfo name="popularity" part="what" />
-                  <Slider
-                    className="spotifySlider"
-                    ThumbComponent={SpotifySliderThumbComponent}
-                    value={popularity}
-                    onChange={(e, v) =>
-                      onSliderChange(v, setPopularity, 'popularity')
-                    }
-                    valueLabelDisplay="auto"
-                    aria-labelledby="popularity"
-                  />
-                  <SliderInfo name="popularity" part="ends" />
-                  <h3 className="spotifySliderHeader">Mood</h3>
-                  <SliderInfo name="valence" part="what" />
-                  <Slider
-                    className="spotifySlider"
-                    ThumbComponent={SpotifySliderThumbComponent}
-                    value={valence}
-                    onChange={(e, v) =>
-                      onSliderChange(v, setValence, 'valence')
-                    }
-                    valueLabelDisplay="auto"
-                    aria-labelledby="valence"
-                  />
-                  <SliderInfo name="valence" part="ends" />
-                  <h3 className="spotifySliderHeader">Recommendation Seeds</h3>
-                  <h5 className="spotifySliderDescription">
-                    These are your top tracks and artists taken from different
-                    time periods in your listening history. All time would
-                    encompass your entire listening history, medium term would
-                    include the past 6 months, and short term includes the past
-                    4 weeks. Select anywhere between 1 and 5 options to
-                    influence your playlist.
-                  </h5>
-                  <Grid
-                    id="seedGrid"
-                    container
-                    spacing={2}
-                    justify="center"
-                    alignItems="center"
-                    className={classes.root}
-                  >
-                    <Grid item id="seedsLeft">
-                      {customList(seeds, 'left')}
-                    </Grid>
-                    <Grid item id="seedButtons">
-                      <Grid container direction="column" alignItems="center">
-                        <button
-                          id="seedButton1"
-                          className="seedButton"
-                          size="small"
-                          onClick={handleSelectRight}
-                          disabled={
-                            !selected ||
-                            selectedSide !== 'left' ||
-                            chosenSeeds.length >= 5
-                          }
-                          aria-label="move selected right"
-                        >
-                          {verticalSeedArrows
-                            ? String.fromCharCode(9661)
-                            : String.fromCharCode(62)}
-                        </button>
-                        <button
-                          id="seedButton2"
-                          className="seedButton"
-                          size="small"
-                          onClick={handleSelectLeft}
-                          disabled={
-                            !selected ||
-                            selectedSide !== 'right' ||
-                            chosenSeeds.length <= 1
-                          }
-                          aria-label="move selected left"
-                        >
-                          {verticalSeedArrows
-                            ? String.fromCharCode(9651)
-                            : String.fromCharCode(60)}
-                        </button>
-                      </Grid>
-                    </Grid>
-                    <Grid item id="seedsRight">
-                      {customList(chosenSeeds, 'right')}
-                    </Grid>
-                  </Grid>
-                </Row>
-                <Row style={{ margin: '1% 4%' }}>
+    <Shell title="Sound" lead={lead} message={message} error={error}>
+      <Card
+        title="Starting points"
+        actions={<span className="dd-muted">{draft.seeds.length} of {MAX_SEEDS}</span>}
+      >
+        <Help>
+          Each update picks songs similar to a few of your top tracks and artists. Choose up to five;
+          picking one kind twice gives it more weight.
+        </Help>
+        <div className="dd-seeds">
+          {SEED_KINDS.map((k) => {
+            const n = count(k.id);
+            return (
+              <div key={k.id} className={`dd-seed${n ? ' on' : ''}`}>
+                <span className="dd-seed-label">
+                  <strong>{k.label}</strong>
+                  <span className="dd-muted">{k.span}</span>
+                </span>
+                <span className="dd-btn-row">
                   <button
-                    className="btn btn-primary spotify-button"
-                    style={{ float: 'right', marginLeft: '1%' }}
-                    onClick={sendToMain}
+                    type="button"
+                    className="dd-icon-btn"
+                    aria-label={`Less ${k.label}, ${k.span}`}
+                    disabled={busy || !n || draft.seeds.length <= 1}
+                    onClick={() => removeSeed(k.id)}
                   >
-                    Back
+                    −
                   </button>
+                  <span className="dd-seed-count" aria-live="polite">{n}</span>
                   <button
-                    className="btn btn-primary spotify-button"
-                    style={{ float: 'right', marginLeft: '1%' }}
-                    onClick={sendUpdatePlaylistOptions}
+                    type="button"
+                    className="dd-icon-btn"
+                    aria-label={`More ${k.label}, ${k.span}`}
+                    disabled={busy || draft.seeds.length >= MAX_SEEDS}
+                    onClick={() => addSeed(k.id)}
                   >
-                    Save
+                    +
                   </button>
-                  <button
-                    className="btn btn-primary spotify-button"
-                    onClick={restoreDefaults}
-                  >
-                    Restore Defaults
-                  </button>
-                </Row>
-                <Snackbar
-                  open={snackbarOpen}
-                  onClose={() => {
-                    setSnackbarOpen(false);
-                  }}
-                  autoHideDuration={3000}
-                  anchorOrigin={{
-                    vertical: 'top',
-                    horizontal: 'center',
-                  }}
-                >
-                  <MuiAlert
-                    elevation={6}
-                    variant="filled"
-                    onClose={() => {
-                      setSnackbarOpen(false);
-                    }}
-                    severity="success"
-                    style={{ fontSize: '1.5rem' }}
-                  >
-                    Your playlist preferences have been saved! These settings
-                    will now be used for all future playlists.
-                  </MuiAlert>
-                </Snackbar>
-              </Col>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      <Card title="Sound">
+        <Help>
+          Each slider keeps songs whose value lies between the two handles. A wide range brings
+          variety, a narrow one more of the same. Handles stay at least {MIN_GAP} apart.
+        </Help>
+        <div className="dd-grid-2">
+          {SLIDER_ORDER.map((key) => (
+            <RangeField
+              key={key}
+              name={key}
+              value={draft[key]}
+              before={saved[key]}
+              minGap={MIN_GAP}
+              disabled={busy}
+              onChange={(v) => setDraft({ ...draft, [key]: v })}
+            />
+          ))}
+        </div>
+      </Card>
+
+      <div className="dd-savebar" data-dirty={dirty}>
+        <Button
+          variant="ghost"
+          disabled={busy}
+          onClick={() => run(
+            () => DiscoverDailyHelper.restorePlaylistOptions(user.userId, user.refreshToken),
+            'Defaults restored.'
+          )}
+        >
+          Restore defaults
+        </Button>
+        <span className="dd-btn-row">
+          <span className="dd-muted">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
+          <Button variant="ghost" disabled={busy || !dirty} onClick={() => setDraft(saved)}>Reset</Button>
+          <Button
+            variant="primary"
+            disabled={busy || !dirty}
+            onClick={() => run(
+              () => DiscoverDailyHelper.updatePlaylistOptions(draft, user.userId, user.refreshToken),
+              'Saved. Applies from the next update.'
             )}
-          </Col>
-          <Col className="discoverDailyRightColumn">
-            {[0, 4, 8, 12].map((x, index) => (
-              <Row key={index} className={`imageRow imageRow${index}`}>
-                <Col className={`imageCol imageCol${0}`} key={`col${x}`}>
-                  <img src={images[imageIndexes[x]]} alt="albumImage" />
-                </Col>
-                <Col className={`imageCol imageCol${1}`} key={`col${x + 1}`}>
-                  <img src={images[imageIndexes[x + 1]]} alt="albumImage" />
-                </Col>
-                <Col className={`imageCol imageCol${2}`} key={`col${x + 2}`}>
-                  <img src={images[imageIndexes[x + 2]]} alt="albumImage" />
-                </Col>
-                <Col className={`imageCol imageCol${3}`} key={`col${x + 3}`}>
-                  <img src={images[imageIndexes[x + 3]]} alt="albumImage" />
-                </Col>
-              </Row>
-            ))}
-          </Col>
-        </Col>
-      </Row>
-    </div>
+          >
+            Save
+          </Button>
+        </span>
+      </div>
+    </Shell>
   );
 }

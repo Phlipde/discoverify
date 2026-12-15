@@ -7,6 +7,7 @@ import CircularProgress from '@material-ui/core/CircularProgress';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { images } from './images';
+import CoverStrips from '../components/CoverStrips';
 
 import './discoverDaily.scss';
 
@@ -18,17 +19,9 @@ class DiscoverDaily extends Component {
       user: null,
       spotifyUser: null,
       loading: true,
-      imageIndexes: new Set(),
       submitting: false,
       now: null,
     };
-
-    while (this.state.imageIndexes.size < 16) {
-      const randomNum = Math.floor(Math.random() * images.length);
-      if (!this.state.imageIndexes.has(randomNum)) {
-        this.state.imageIndexes.add(randomNum);
-      }
-    }
 
     this.unsubscribeUser = this.unsubscribeUser.bind(this);
     this.sendToLogin = this.sendToLogin.bind(this);
@@ -98,6 +91,7 @@ class DiscoverDaily extends Component {
           const { now } = getUser;
           sessionStorage.setItem('discoverDaily_isAdmin', String(!!getUser.isAdmin));
           if (usr) this.setState({ user: usr, now, isAdmin: !!getUser.isAdmin });
+          if (usr) this.loadOwnCovers(usr);
           
 
           this.setState({ loading: false });
@@ -210,74 +204,71 @@ class DiscoverDaily extends Component {
     this.setState({ submitting: false });
   }
 
-  coverWall(indexes) {
-    return (
-      <div className="discoverDailyRightColumn" aria-hidden="true">
-        {[0, 4, 8, 12].map((x, index) => (
-          <div key={x} className={`imageRow imageRow${index}`}>
-            {[0, 1, 2, 3].map((c) => (
-              <div key={c} className={`imageCol imageCol${c}`}>
-                <img src={images[indexes[x + c]]} alt="" />
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-    );
+
+  // Once signed in, the strips show covers from the user's own recent
+  // playlists. Runs in the background; the generic covers stay until then.
+  async loadOwnCovers(usr) {
+    try {
+      const res = await DiscoverDailyHelper.getFilters(usr.userId, usr.refreshToken);
+      const lists = [res.recentTracks || []].concat((res.extraPlaylists || []).map((e) => e.recentTracks || []));
+      const own = Array.from(new Set(lists.flat().map((t) => t && t.image).filter(Boolean)));
+      if (own.length >= 12) this.setState({ ownCovers: own });
+    } catch (e) {
+      // keep the generic covers
+    }
   }
 
   render() {
-    const imageIndexes = [...this.state.imageIndexes];
 
     let content;
     if (this.state.loading) {
       content = (
-        <div role="status" aria-label="Lädt">
+        <div role="status" aria-label="Loading">
           <CircularProgress className="loadingCircle" />
         </div>
       );
     } else if (this.state.user) {
       const n = this.state.lastUpdated;
       const unit = {
-        second: ['Sekunde', 'Sekunden'],
-        minute: ['Minute', 'Minuten'],
-        hour: ['Stunde', 'Stunden'],
+        second: ['second', 'seconds'],
+        minute: ['minute', 'minutes'],
+        hour: ['hour', 'hours'],
       }[this.state.timeRange || 'second'];
       const ago = n < 5 && this.state.timeRange === 'second'
-        ? 'gerade eben'
-        : `vor ${n} ${n === 1 ? unit[0] : unit[1]}`;
+        ? 'just now'
+        : `${n} ${n === 1 ? unit[0] : unit[1]} ago`;
       content = (
         <>
           <div className="dd-status">
             <p className="dd-status-title">
-              <span className="dd-dot" /> Deine Playlist ist aktiv
+              <span className="dd-dot" /> Your playlist is active
             </p>
             <p className="dd-muted">
-              Zuletzt aktualisiert {ago}. Neue Songs gibt es alle 24 Stunden,
-              die Playlist heißt in Spotify „Discover Daily“.
+              Last updated {ago}. New songs arrive every 24 hours in the
+              Spotify playlist “Discover Daily”.
             </p>
           </div>
           <div className="dd-landing-actions">
-            <Link className="spotify-button" to="/filters">Filter &amp; Playlist</Link>
-            <Link className="dd-btn-ghost" to="/options">Regler</Link>
-            <Link className="dd-btn-ghost" to="/preview">Vorschau</Link>
-            <Link className="dd-btn-ghost" to="/stats">Statistik</Link>
-            <Link className="dd-btn-ghost" to="/skipped">Übersprungen</Link>
-            {this.state.isAdmin ? <Link className="dd-btn-ghost" to="/admin">Admin</Link> : null}
+            <Link className="dd-btn primary" to="/filters">Filters &amp; Playlist</Link>
+            <Link className="dd-btn secondary" to="/options">Sound</Link>
+            <Link className="dd-btn secondary" to="/preview">Preview</Link>
+            <Link className="dd-btn secondary" to="/stats">Stats</Link>
+            <Link className="dd-btn secondary" to="/skipped">Skipped</Link>
+            {this.state.isAdmin ? <Link className="dd-btn secondary" to="/admin">Admin</Link> : null}
           </div>
           <div className="dd-landing-actions" style={{ marginTop: 24 }}>
             <button
               type="button"
-              className="spotify-button spotify-red"
+              className="dd-btn danger"
               onClick={() => {
                 // eslint-disable-next-line no-alert
-                if (window.confirm('Wirklich abmelden? Die Playlist wird dann nicht mehr aktualisiert.')) {
+                if (window.confirm('Unsubscribe? Your playlist will no longer be updated.')) {
                   this.unsubscribeUser();
                 }
               }}
               disabled={this.state.submitting}
             >
-              {this.state.submitting ? 'Einen Moment…' : 'Abmelden'}
+              {this.state.submitting ? 'One moment…' : 'Unsubscribe'}
             </button>
           </div>
         </>
@@ -286,17 +277,17 @@ class DiscoverDaily extends Component {
       content = (
         <>
           <p className="dd-landing-sub">
-            Eine Playlist mit 30 neuen Songs, jeden Tag, aus deinem Hörverlauf
-            zusammengestellt.
+            A playlist of 30 new songs every day, picked from your listening
+            history.
           </p>
           <div className="dd-landing-actions">
             <button
               type="button"
-              className="spotify-button big"
+              className="dd-btn primary lg"
               onClick={this.sendToSetup}
               disabled={this.state.submitting}
             >
-              Tägliche Playlist einrichten
+              Get your daily playlist
             </button>
           </div>
         </>
@@ -312,7 +303,7 @@ class DiscoverDaily extends Component {
           </h1>
           {content}
         </div>
-        {this.coverWall(imageIndexes)}
+        <CoverStrips images={this.state.ownCovers || images} perColumn={8} />
       </div>
     );
   }
