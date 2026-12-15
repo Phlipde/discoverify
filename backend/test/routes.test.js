@@ -141,3 +141,16 @@ test('a failed token check says why instead of looking like "no account"', async
   assert.strictEqual(p.status, 403);
   assert.ok(p.body.error);
 });
+
+test('/playlists reports a Spotify error instead of an empty list', async () => {
+  const SpotifyHelper = require('../helpers/spotifyHelper');
+  const orig = SpotifyHelper.getUserPlaylists;
+  SpotifyHelper.getUserPlaylists = async () => ({ error: { status: 429, message: 'rate limited' } });
+  try {
+    const r = await post('/playlists', { userId: 'me', accessToken: 'tok-me' });
+    assert.strictEqual(r.status, 500);
+    assert.notStrictEqual(r.body.success, true);
+  } finally {
+    SpotifyHelper.getUserPlaylists = orig;
+  }
+});

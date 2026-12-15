@@ -488,7 +488,7 @@ router.post('/playlists', async function (req, res) {
     });
   } catch (err) {
     logger.error({ event: 'playlists_failed', userId, err: err.message }, 'Listing playlists failed');
-    return res.status(500).send({ success: false });
+    return res.status(500).send({ success: false, error: err.message });
   }
 });
 
