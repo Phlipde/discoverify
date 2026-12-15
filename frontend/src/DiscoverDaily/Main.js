@@ -352,7 +352,7 @@ class DiscoverDaily extends Component {
             <Link className="dd-btn secondary" to="/filters">Settings</Link>
           </div>
           <nav className="dd-linkrow" aria-label="More pages">
-            <Link to="/options">Sound</Link>
+            <Link to="/options">Sound</Link><Link to="/moods">Moods</Link>
             <Link to="/stats">Stats</Link>
             <Link to="/skipped">Skipped</Link>
             {this.state.isAdmin ? <Link to="/admin">Admin</Link> : null}
