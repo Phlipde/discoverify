@@ -138,10 +138,14 @@ export default function DiscoverDailyFilters() {
   const [mailDraft, setMailDraft] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [lb, setLb] = useState({ username: '', token: '', useAsSeed: false });
 
   const apply = (s) => {
     setState(s);
     setFilters(s.filters);
+    if (s.listenbrainz) {
+      setLb({ username: s.listenbrainz.username, token: '', useAsSeed: s.listenbrainz.useAsSeed });
+    }
   };
 
   const run = async (fn, okMessage) => {
@@ -456,6 +460,15 @@ export default function DiscoverDailyFilters() {
           style={{ marginBottom: 16 }}
         >
           Dry run
+        </button>{' '}
+        <button
+          className="btn btn-primary spotify-button"
+          onClick={() => {
+            window.location = `${window.location.origin}/skipped`;
+          }}
+          style={{ marginBottom: 16 }}
+        >
+          Übersprungen
         </button>
         {message ? <p style={{ color: '#1db954' }}>{message}</p> : null}
 
@@ -498,6 +511,70 @@ export default function DiscoverDailyFilters() {
               Takes up to a minute. Otherwise it runs every morning.
             </span>
           </div>
+        </div>
+
+        <div style={box}>
+          <h4>ListenBrainz (optional)</h4>
+          <p style={small}>
+            Alternative to Last.fm (which now needs a paid Pro plan for API
+            keys): similar songs from ListenBrainz when the main source finds
+            too few, and optionally your most played songs as seeds. The token
+            is stored encrypted and never shown again.
+          </p>
+          <input
+            placeholder="ListenBrainz username"
+            value={lb.username}
+            onChange={(e) => setLb({ ...lb, username: e.target.value })}
+            style={{ width: '100%', padding: 6, marginBottom: 8 }}
+          />
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder={
+              state.listenbrainz && state.listenbrainz.hasToken
+                ? 'Token saved (type to replace)'
+                : 'User token (optional)'
+            }
+            value={lb.token}
+            onChange={(e) => setLb({ ...lb, token: e.target.value })}
+            style={{ width: '100%', padding: 6, marginBottom: 8 }}
+          />
+          <label style={{ display: 'block', marginBottom: 8 }}>
+            <input
+              type="checkbox"
+              checked={lb.useAsSeed}
+              onChange={(e) => setLb({ ...lb, useAsSeed: e.target.checked })}
+            />{' '}
+            Use my ListenBrainz top songs as seeds
+          </label>
+          <button
+            className="btn btn-primary spotify-button"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const body = { username: lb.username, useAsSeed: lb.useAsSeed };
+                if (lb.token) body.token = lb.token;
+                apply(await DiscoverDailyHelper.updateListenbrainz(user.userId, user.refreshToken, body));
+              }, 'ListenBrainz settings saved.')
+            }
+          >
+            Save
+          </button>{' '}
+          <button
+            className="btn btn-primary spotify-button"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const r = await DiscoverDailyHelper.testListenbrainz(user.userId, user.refreshToken, {
+                  username: lb.username,
+                  token: lb.token,
+                });
+                setMessage(`ListenBrainz: ${r.result.message}`);
+              })
+            }
+          >
+            Verbindung testen
+          </button>
         </div>
 
         <div style={box}>

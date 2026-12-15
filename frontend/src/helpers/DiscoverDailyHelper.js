@@ -93,6 +93,46 @@ class DiscoverDailyHelper {
     return json;
   }
 
+  static async authedGet(path, userId, refreshToken) {
+    const accessToken = await DiscoverDailyHelper.getAccessToken(refreshToken);
+    const response = await fetch(`/api/discover-daily/${path}`, {
+      headers: {
+        Accept: 'application/json',
+        'x-user-id': userId,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!json.success) {
+      throw new Error(json.error || `${path} failed (${response.status})`);
+    }
+    return json;
+  }
+
+  // Polls a background job every 2s until it is done; onProgress(text).
+  static async pollJob(statusPath, jobId, userId, refreshToken, onProgress = () => {}) {
+    for (;;) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((r) => setTimeout(r, 2000));
+      // eslint-disable-next-line no-await-in-loop
+      const st = await DiscoverDailyHelper.authedGet(`${statusPath}/${jobId}`, userId, refreshToken);
+      if (st.state === 'done') return st.result;
+      if (st.state === 'error') throw new Error(st.error || 'Fehlgeschlagen');
+      onProgress(st.progress);
+    }
+  }
+
+  static async runPreview(userId, refreshToken, profileId, overrides, onProgress) {
+    const { jobId } = await DiscoverDailyHelper.preview(userId, refreshToken, profileId, overrides);
+    return DiscoverDailyHelper.pollJob('preview/status', jobId, userId, refreshToken, onProgress);
+  }
+
+  static getSkipped(userId, refreshToken, { reason, offset = 0, limit = 50 } = {}) {
+    const q = new URLSearchParams({ offset, limit });
+    if (reason) q.set('reason', reason);
+    return DiscoverDailyHelper.authedGet(`skipped?${q}`, userId, refreshToken);
+  }
+
   static getFilters(userId, refreshToken) {
     return DiscoverDailyHelper.authedPost('filters', userId, refreshToken);
   }
@@ -111,6 +151,18 @@ class DiscoverDailyHelper {
 
   static sendTestMail(userId, refreshToken) {
     return DiscoverDailyHelper.authedPost('sendTestMail', userId, refreshToken);
+  }
+
+  static updateListenbrainz(userId, refreshToken, listenbrainz) {
+    return DiscoverDailyHelper.authedPost('updateListenbrainz', userId, refreshToken, {
+      listenbrainz,
+    });
+  }
+
+  static testListenbrainz(userId, refreshToken, listenbrainz) {
+    return DiscoverDailyHelper.authedPost('testListenbrainz', userId, refreshToken, {
+      listenbrainz,
+    });
   }
 
   static blockArtist(userId, refreshToken, artist) {

@@ -6,10 +6,12 @@ const fs = require('fs');
 const UserController = require('../controllers/userController');
 const { filterTracks, trackSummary } = require('./playlistFilter');
 const { getCandidates, loadTracks } = require('./recommendations');
+const { listenbrainzSeedTracks } = require('./similarSources');
 const { radarTrackIds } = require('./releaseRadar');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 const history = require('./historyStore');
+const skipLog = require('./skipLog');
 const taste = require('./taste');
 const { notify } = require('./notifier');
 const archive = require('./archive');
@@ -301,6 +303,7 @@ class SpotifyHelper {
       negativeSeeds,
       explain,
       noShuffle: opts.noShuffle,
+      user,
     });
 
     const filtered = await filterTracks(user, candidates, accessToken);
@@ -373,7 +376,10 @@ class SpotifyHelper {
       explain.candidateCount = candidates.length;
     }
     chosen.forEach((t) => taken.add(t.id));
-    if (!dryRun) history.record(user.userId, profileKey, chosen);
+    if (!dryRun) {
+      history.record(user.userId, profileKey, chosen);
+      skipLog.record(user.userId, profileKey, blocked);
+    }
 
     target.recentTracks = chosen
       .map((t) => summaries.get(t.uri))
@@ -635,7 +641,7 @@ class SpotifyHelper {
       user.playlistOptions,
       { tracks: [trackId], artists: [] },
       accessToken,
-      { negativeSeeds }
+      { negativeSeeds, user }
     );
     const { kept } = await filterTracks(user, candidates, accessToken);
     const ratings = user.ratings || {};
@@ -706,6 +712,12 @@ class SpotifyHelper {
     if (!seeds) {
       const allTop = await this.getAllTop(options, accessToken);
       seeds = this.getSeeds(options, allTop);
+    }
+    const lb = user.listenbrainz || {};
+    if (lb.useAsSeed && lb.username) {
+      // recent top recordings from ListenBrainz stats (fails soft to [])
+      const lbSeeds = await listenbrainzSeedTracks(user, accessToken, 2);
+      if (lbSeeds.length) seeds.tracks = [...new Set([...lbSeeds, ...seeds.tracks])];
     }
     const features = user.features || {};
     const likedSeeds = (user.taste && user.taste.likedSeeds) || [];

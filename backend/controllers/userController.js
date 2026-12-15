@@ -9,10 +9,12 @@ const logger = require('../helpers/logger');
 
 const crypto = require('crypto');
 const history = require('../helpers/historyStore');
+const skipLog = require('../helpers/skipLog');
 const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 const { LANGUAGES } = require('../helpers/language');
 const { configured: mailConfigured } = require('../helpers/mailer');
+const secretBox = require('../helpers/secretBox');
 
 class UserController {
   static async subscribeUser(userId, refreshToken, options, extra = {}) {
@@ -67,7 +69,10 @@ class UserController {
     logger.info({ event: 'user_unsubscribe', userId }, 'User unsubscribed');
 
     const existing = await UserController.getUser(userId);
-    if (existing) history.forget(existing.userId);
+    if (existing) {
+      history.forget(existing.userId);
+      skipLog.forget(existing.userId);
+    }
 
     const deleteResponse = await UserModel.deleteOne({
       userId: { $in: getEncryptedUserIdCandidates(userId) },
@@ -135,6 +140,7 @@ class UserController {
         lastSentAt: (obj.mail && obj.mail.lastSentAt) || null,
         smtpConfigured: mailConfigured(),
       },
+      listenbrainz: UserController.publicListenbrainz(obj.listenbrainz),
       bonus: obj.bonus || null,
       ratings: Object.fromEntries(
         Object.entries(obj.ratings || {}).map(([id, v]) => [id, v.r])
@@ -369,6 +375,29 @@ class UserController {
         ),
       },
     };
+  }
+
+  /** Never includes the token itself. */
+  static publicListenbrainz(lb) {
+    const c = lb || {};
+    return {
+      username: c.username || '',
+      hasToken: !!c.token,
+      useAsSeed: !!c.useAsSeed,
+    };
+  }
+
+  /** @param {{username?, token?, useAsSeed?}} input  token: undefined keeps, '' clears */
+  static async updateListenbrainz(userId, input = {}) {
+    const user = await this.getUser(userId);
+    const cur = { username: '', token: '', useAsSeed: false, ...(user.toObject().listenbrainz || {}) };
+    if (input.username !== undefined) cur.username = String(input.username).trim().slice(0, 64);
+    if (input.token !== undefined) cur.token = secretBox.seal(String(input.token).trim().slice(0, 128));
+    if (input.useAsSeed !== undefined) cur.useAsSeed = !!input.useAsSeed;
+    if (!cur.username) cur.useAsSeed = false;
+    user.listenbrainz = cur;
+    await user.save();
+    return UserController.filterState(user);
   }
 
   static async updateFilters(userId, filters) {

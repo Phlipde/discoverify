@@ -67,6 +67,8 @@ const defaults = () => ({
   bonus: { playlistId: null },
   // weekly mail with the week's discoveries: { enabled, address, day (0 = Sunday), lastSentAt }
   mail: { enabled: false, address: '', day: 0, lastSentAt: null },
+  // ListenBrainz: token is stored encrypted (helpers/secretBox) and never sent out
+  listenbrainz: { username: '', token: '', useAsSeed: false },
   taste: emptyTaste(),
   archive: { playlistId: null, lastArchivedAt: null, lastCount: 0 },
   // [{ id, name, playlistId, playlistOptions, recentTracks, recentlyBlocked, lastRun }]
