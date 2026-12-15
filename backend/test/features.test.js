@@ -208,7 +208,11 @@ test('add, edit and remove an extra playlist', async () => {
 test('feature settings are sanitized', () => {
   assert.deepStrictEqual(
     UserController.sanitizeFeatures({ noRepeat: false, archive: 'hourly' }, {}),
-    { noRepeat: false, learning: true, releaseRadar: true, archive: 'daily' }
+    { noRepeat: false, learning: true, releaseRadar: true, archive: 'daily', moods: false, deepCuts: { enabled: false, share: 30 }, geminiCurator: { enabled: false, count: 30 } }
+  );
+  assert.deepStrictEqual(
+    UserController.sanitizeFeatures({ deepCuts: { enabled: true, share: 99 } }, {}).deepCuts,
+    { enabled: true, share: 60 }
   );
 });
 

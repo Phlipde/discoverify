@@ -141,6 +141,15 @@ class DiscoverDailyHelper {
     return DiscoverDailyHelper.pollJob('preview/status', jobId, userId, refreshToken, onProgress);
   }
 
+  static getMoods(userId, refreshToken) {
+    return DiscoverDailyHelper.authedGet('mood/list', userId, refreshToken);
+  }
+
+  static async buildMood(userId, refreshToken, mood, onProgress) {
+    const { jobId } = await DiscoverDailyHelper.authedPost('mood', userId, refreshToken, { mood });
+    return DiscoverDailyHelper.pollJob('mood/status', jobId, userId, refreshToken, onProgress);
+  }
+
   static getSkipped(userId, refreshToken, { reason, offset = 0, limit = 50 } = {}) {
     const q = new URLSearchParams({ offset, limit });
     if (reason) q.set('reason', reason);
@@ -250,6 +259,10 @@ class DiscoverDailyHelper {
       track,
       rating,
     });
+  }
+
+  static explainTracks(userId, refreshToken, profileId) {
+    return DiscoverDailyHelper.authedPost('explainTracks', userId, refreshToken, { profileId });
   }
 
   static moreLikeThis(userId, refreshToken, trackId) {

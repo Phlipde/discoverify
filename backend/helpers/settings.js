@@ -10,6 +10,8 @@ const DEFS = [
   { key: 'TZ', group: 'Schedule', label: 'Time zone', placeholder: 'Europe/Berlin' },
   { key: 'LASTFM_API_KEY', group: 'Sources', label: 'Last.fm API key (needs Pro)', secret: true },
   { key: 'ALLOWED_SPOTIFY_USERS', group: 'Access', label: 'Allowed Spotify users (comma separated, empty = everyone)' },
+  { key: 'GEMINI_API_KEY', group: 'AI', label: 'Gemini API key (song explanations)', secret: true },
+  { key: 'GEMINI_MODEL', group: 'AI', label: 'Gemini model', placeholder: 'gemini-3.5-flash-lite' },
   { key: 'NTFY_URL', group: 'Alerts', label: 'ntfy URL' },
   { key: 'TELEGRAM_BOT_TOKEN', group: 'Alerts', label: 'Telegram bot token', secret: true },
   { key: 'TELEGRAM_CHAT_ID', group: 'Alerts', label: 'Telegram chat ID' },

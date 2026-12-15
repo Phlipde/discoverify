@@ -8,11 +8,13 @@ const logger = require('../helpers/logger');
 const { notify, channels } = require('../helpers/notifier');
 const { buildStats } = require('../helpers/stats');
 const { preview } = require('../helpers/preview');
+const moods = require('../helpers/moods');
 const weeklyMail = require('../helpers/weeklyMail');
 const { verifyRatingToken } = require('../helpers/ratingToken');
 const historyStore = require('../helpers/historyStore');
 const { testListenbrainz, lbConfig } = require('../helpers/similarSources');
 const jobs = require('../helpers/jobs');
+const gemini = require('../helpers/gemini');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
@@ -384,6 +386,7 @@ router.post(
   filterRoute(async (userId) => ({
     ...UserController.filterState(await UserController.getUser(userId)),
     isAdmin: isAdminId(userId),
+    geminiConfigured: gemini.configured(),
   }))
 );
 
@@ -392,6 +395,18 @@ router.post(
   filterRoute((userId, body) =>
     UserController.updateFilters(userId, body.filters)
   )
+);
+
+router.post(
+  '/explainTracks',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    const profile = body.profileId && body.profileId !== 'main'
+      ? (user.extraPlaylists || []).find((e) => e.id === body.profileId)
+      : null;
+    const tracks = (profile ? profile.recentTracks : user.recentTracks) || [];
+    return { explanations: await gemini.explainTracks(user, tracks) };
+  })
 );
 
 router.post(
@@ -580,6 +595,28 @@ function jobStatus(prefix, requireAdmin) {
 }
 
 router.get('/preview/status/:jobId', jobStatus('preview', false));
+
+// One-off mood playlists, built as a background job like the preview.
+router.get('/mood/list', async function (req, res) {
+  const userId = await getAuth(req, res);
+  if (!userId) return undefined;
+  return res.send({ success: true, moods: moods.listMoods() });
+});
+
+router.post(
+  '/mood',
+  filterRoute(async (userId, body) => {
+    if (typeof body.mood !== 'string' || !moods.MOODS[body.mood]) throw new Error('Unknown mood');
+    const user = await UserController.getUser(userId);
+    if (!(user.features && user.features.moods)) throw new Error('Turn on mood playlists first');
+    return jobs.start(`mood:${userId}`, async (setProgress) => ({
+      mood: await moods.buildMood(user, userId, body.mood, body.accessToken, setProgress),
+      ...UserController.filterState(user),
+    }));
+  })
+);
+
+router.get('/mood/status/:jobId', jobStatus('mood', false));
 
 // Songs the runs left out, with the reason. ?reason=<kind>&limit=&offset=
 router.get('/skipped', async function (req, res) {

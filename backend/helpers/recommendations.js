@@ -12,6 +12,7 @@ const fetch = require('node-fetch');
 const logger = require('./logger');
 const settings = require('./settings');
 const { fromSimilarSources } = require('./similarSources');
+const { deepCutIds, clampShare } = require('./deepCuts');
 
 const RECCOBEATS_URL = 'https://api.reccobeats.com/v1/track/recommendation';
 const LASTFM_URL = 'https://ws.audioscrobbler.com/2.0/';
@@ -293,12 +294,32 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
     ids = ids.concat(lbIds);
   }
 
+  // deep cuts: album tracks of liked artists, in front so the cut keeps them
+  const dc = extra.user && extra.user.features && extra.user.features.deepCuts;
+  if (dc && dc.enabled) {
+    const want = Math.ceil((clampShare(dc.share) / 100) * 30);
+    const deep = await deepCutIds(extra.user, seeds, accessToken, want);
+    if (extra.explain) deep.forEach((id) => extra.explain.set(id, { source: 'deepcut' }));
+    ids = deep.concat(ids);
+  }
+
   const seedSet = new Set(seedTracks);
   ids = [...new Set(ids)].filter((id) => !seedSet.has(id));
   // a comparison needs the same order for both runs
   // keep the agreement order (best-fitting first); the old full shuffle threw
   // that signal away. Only the Last.fm tail stays in arrival order.
   ids = ids.slice(0, MAX_CANDIDATES);
+
+  // Gemini curator (opt-in per user): extra picks on top of the other sources
+  const gc = extra.user && extra.user.features && extra.user.features.geminiCurator;
+  if (gc && gc.enabled) {
+    const picked = await require('./geminiCurator').curate(extra.user, accessToken, gc.count);
+    const have = new Set(ids);
+    const fresh = picked.filter((id) => !have.has(id) && !seedSet.has(id));
+    if (extra.explain) fresh.forEach((id) => extra.explain.set(id, { source: 'gemini' }));
+    source.gemini = fresh.length;
+    ids = ids.concat(fresh);
+  }
 
   const tracks = await loadTracks(ids, accessToken);
 
@@ -328,5 +349,6 @@ module.exports = {
   loadTracks,
   reccoBeatsUrl,
   tracksForArtists,
+  searchTrack,
   spotifyIdFromHref,
 };
