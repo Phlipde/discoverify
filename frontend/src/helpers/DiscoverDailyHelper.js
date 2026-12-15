@@ -93,8 +93,8 @@ class DiscoverDailyHelper {
     return json;
   }
 
-  static async authedGet(path, userId, refreshToken) {
-    const accessToken = await DiscoverDailyHelper.getAccessToken(refreshToken);
+  static async authedGet(path, userId, refreshToken, knownAccessToken) {
+    const accessToken = knownAccessToken || (await DiscoverDailyHelper.getAccessToken(refreshToken));
     const response = await fetch(`/api/discover-daily/${path}`, {
       headers: {
         Accept: 'application/json',
@@ -111,11 +111,25 @@ class DiscoverDailyHelper {
 
   // Polls a background job every 2s until it is done; onProgress(text).
   static async pollJob(statusPath, jobId, userId, refreshToken, onProgress = () => {}) {
+    // one token for the whole job instead of a refresh + Spotify check per poll
+    let token = await DiscoverDailyHelper.getAccessToken(refreshToken);
+    let failures = 0;
     for (;;) {
       // eslint-disable-next-line no-await-in-loop
       await new Promise((r) => setTimeout(r, 2000));
-      // eslint-disable-next-line no-await-in-loop
-      const st = await DiscoverDailyHelper.authedGet(`${statusPath}/${jobId}`, userId, refreshToken);
+      let st;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        st = await DiscoverDailyHelper.authedGet(`${statusPath}/${jobId}`, userId, refreshToken, token);
+      } catch (e) {
+        // a hiccup (rate limit, expired token) must not kill a job that is still running
+        failures += 1;
+        if (failures > 5) throw e;
+        // eslint-disable-next-line no-await-in-loop
+        token = await DiscoverDailyHelper.getAccessToken(refreshToken).catch(() => token);
+        continue;
+      }
+      failures = 0;
       if (st.state === 'done') return st.result;
       if (st.state === 'error') throw new Error(st.error || 'Failed');
       onProgress(st.progress);

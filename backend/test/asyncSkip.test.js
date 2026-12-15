@@ -11,6 +11,7 @@ require.cache[require.resolve('node-fetch')] = {
   exports: async (url, opts = {}) => {
     const json = (b, status = 200) => ({ ok: status < 400, status, headers: { get: () => null }, json: async () => b });
     if (url.endsWith('/v1/me')) {
+      if (globalThis.__meDown) return json({ error: { status: 429 } }, 429);
       const m = /tok-(\w+)/.exec((opts.headers && opts.headers.Authorization) || '');
       return m ? json({ id: m[1] }) : json({ error: { status: 401 } }, 401);
     }
@@ -146,4 +147,18 @@ test('POST /preview returns a jobId at once and status can be polled', async () 
   }
   assert.ok(['done', 'error'].includes(st.state));
   assert.ok(st.state === 'done' ? st.result.preview : st.error);
+});
+
+test('status polling survives a rate-limited Spotify /me once the token was validated', async () => {
+  const zed = { 'x-user-id': 'zed', Authorization: 'Bearer tok-zed' };
+  assert.strictEqual((await get('/preview/status/nope', zed)).status, 404); // validated
+  globalThis.__meDown = true;
+  try {
+    assert.strictEqual((await get('/preview/status/nope', zed)).status, 404); // not 403
+    // a token never seen before still needs Spotify to confirm it
+    const fresh = { 'x-user-id': 'amy', Authorization: 'Bearer tok-amy' };
+    assert.strictEqual((await get('/preview/status/nope', fresh)).status, 403);
+  } finally {
+    globalThis.__meDown = false;
+  }
 });
