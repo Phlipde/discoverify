@@ -247,11 +247,14 @@ class DiscoverDaily extends Component {
     try {
       const res = await DiscoverDailyHelper.getOwnPlaylists(usr.userId, usr.refreshToken);
       const pl = (res.playlists || []).find((p) => p.id === res.playlistId);
-      const auto = !pl && !this.autoCreated;
+      // At most once per browser session: a full update is hundreds of Spotify
+      // calls, and a reload loop must not repeat it.
+      const auto = !pl && !this.autoCreated && !sessionStorage.getItem('discoverDaily_autoCreated');
       this.setState({ playlist: { id: res.playlistId, found: !!pl, ...(pl || {}) }, creating: auto || this.state.creating });
       // No playlist, or it was deleted: create it right away (once per visit).
       if (auto) {
         this.autoCreated = true;
+        sessionStorage.setItem('discoverDaily_autoCreated', '1');
         this.createPlaylistNow();
       }
     } catch (e) {
