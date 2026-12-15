@@ -67,6 +67,10 @@ export default function DiscoverDailySetup() {
 
       if (accessToken) {
         const spotifyUsr = await SpotifyHelper.getUserInfo(accessToken);
+        if (!spotifyUsr.id) {
+          setPlaylistError(`Login could not be verified: ${spotifyUsr.error}`);
+          return;
+        }
         sessionStorage.setItem(
           'discoverDaily_spotifyUser',
           JSON.stringify(spotifyUsr)
@@ -97,6 +101,10 @@ export default function DiscoverDailySetup() {
       if (!access_token) sendToLogin();
 
       const spotifyUsr = await SpotifyHelper.getUserInfo(access_token);
+      if (!spotifyUsr.id) {
+        setPlaylistError(`Login could not be verified: ${spotifyUsr.error}`);
+        return;
+      }
       sessionStorage.setItem(
         'discoverDaily_spotifyUser',
         JSON.stringify(spotifyUsr)

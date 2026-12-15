@@ -51,7 +51,18 @@ class SpotifyHelper {
       },
     });
 
-    return response.json();
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || !body.id) {
+      // Keep the real answer so the UI can say why (429 rate limit, 403...).
+      const err = body.error || {};
+      const retry = response.headers && response.headers.get('Retry-After');
+      return {
+        error: `Spotify /me answered ${response.status}${
+          err.message ? `: ${err.message}` : ''
+        }${retry ? ` (retry after ${retry}s)` : ''}`,
+      };
+    }
+    return body;
   }
 }
 export default SpotifyHelper;
