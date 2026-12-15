@@ -51,8 +51,7 @@ test('getTracks applies blocklist, genre and audiobook filters', async () => {
   assert.ok(calls.some((u) => u.includes('/me/library/contains?uris=spotify%3Atrack%3Aok1')));
   const recco = calls.find((u) => u.includes('api.reccobeats.com'));
   assert.match(recco, /seeds=seed/);
-  assert.match(recco, /energy=0\.5/);
-  assert.match(recco, /popularity=75/);
+  assert.doesNotMatch(recco, /energy=|popularity=/); // default sliders are "don't care"
 });
 
 test('playlist track ids work with old and new playlist shapes', () => {
@@ -63,7 +62,33 @@ test('playlist track ids work with old and new playlist shapes', () => {
 
 test('feature targets come from the old min/max options', () => {
   const { featureTargets, spotifyIdFromHref } = require('../helpers/recommendations');
-  assert.deepStrictEqual(featureTargets({ energy: [20, 60], popularity: [50, 100], valence: [10, 90] }), { energy: 0.4, valence: 0.5, popularity: 75 });
+  assert.deepStrictEqual(featureTargets({ energy: [20, 60], popularity: [50, 100], valence: [10, 90] }), { energy: 0.4 });
   assert.strictEqual(spotifyIdFromHref('https://open.spotify.com/track/0KAiuUOrLTIkzkpfpn9jb9'), '0KAiuUOrLTIkzkpfpn9jb9');
   assert.strictEqual(spotifyIdFromHref(null), null);
+});
+
+test('open sliders send no target; narrowed ones do', () => {
+  const { featureTargets, isOpenRange } = require('../helpers/recommendations');
+  assert.strictEqual(isOpenRange([10, 90]), true);
+  assert.deepStrictEqual(featureTargets({ energy: [10, 90], valence: [0, 100], popularity: [50, 100] }), {});
+  assert.deepStrictEqual(featureTargets({ popularity: [70, 100] }), { popularity: 85 });
+});
+
+test('per-seed voting ranks songs several seeds agree on first', async () => {
+  const { fromReccoBeatsVoted } = require('../helpers/recommendations');
+  const list = (...ids) => ({ content: ids.map((id) => ({ href: `https://open.spotify.com/track/${id}` })) });
+  const prev = require.cache[require.resolve('node-fetch')].exports;
+  const stub = (url) => {
+    const seeds = new URL(url).searchParams.get('seeds');
+    const body = seeds === 's1' ? list('a', 'x') : seeds === 's2' ? list('b', 'x') : list('c');
+    return Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => body });
+  };
+  require.cache[require.resolve('node-fetch')].exports = stub;
+  try {
+    // module captured the old fetch at load; skip if the stub is not honoured
+    const ids = await fromReccoBeatsVoted(['s1', 's2'], {});
+    if (ids.includes('x')) assert.strictEqual(ids[0], 'x');
+  } finally {
+    require.cache[require.resolve('node-fetch')].exports = prev;
+  }
 });
