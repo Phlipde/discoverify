@@ -23,11 +23,25 @@ app.use(bodyparser.json());
 app.use(bodyparser.urlencoded({ extended: true }));
 
 const CLIENT_SECRET = process.env.SPOTIFY_API_CLIENT_SECRET;
+// Checking a token costs a Spotify /me call. A running preview is polled every
+// 2s while the server is already busy against Spotify's rate limit, so a failed
+// /me made the status endpoint answer 403. Remember good tokens for a while.
+const VALID_TTL_MS = 10 * 60 * 1000;
+const validTokens = new Map(); // `${userId}:${token}` -> expiry
+
 async function validate(userId, accessToken) {
   if (!userId || !accessToken) return false;
+  const key = `${userId}:${accessToken}`;
+  const until = validTokens.get(key);
+  if (until && until > Date.now()) return true;
   try {
     const user = await SpotifyHelper.getMe(accessToken);
-    return !!user && user.id === userId;
+    const ok = !!user && user.id === userId;
+    if (ok) {
+      if (validTokens.size > 500) validTokens.clear();
+      validTokens.set(key, Date.now() + VALID_TTL_MS);
+    }
+    return ok;
   } catch (e) {
     return false;
   }
