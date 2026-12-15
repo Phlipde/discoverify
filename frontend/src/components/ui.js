@@ -215,7 +215,7 @@ export function RangeField({
   return (
     <div className={`dd-range${changed ? ' changed' : ''}`}>
       <div className="dd-range-head">
-        <span className="dd-range-title" id={`range-${name}`}>{info.title}</span>
+        <span className="dd-range-title" id={`range-${name}`} title={compact ? info.what : undefined}>{info.title}</span>
         <span className="dd-range-value">
           {changed ? `${showValue(before)} → ` : ''}
           {showValue(value)}

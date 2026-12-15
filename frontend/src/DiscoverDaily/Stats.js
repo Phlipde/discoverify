@@ -213,69 +213,59 @@ export default function DiscoverDailyStats() {
     <Shell title="Stats" lead={lead} width={1100}>
       <div className="dd-tiles">
         <Tile label="Songs suggested" value={stats.total} hint={`${stats.last30} in the last 30 days`} />
-        <Tile label="Liked" value={stats.liked} hint={`of the last ${stats.checked} suggestions`} />
-        <Tile label="Like rate" value={`${stats.likeRate}%`} hint="saved to your library" />
+        <Tile label="Saved to your library" value={`${stats.likeRate}%`} hint={`${stats.liked} of the last ${stats.checked}`} />
       </div>
 
       {stats.total === 0 ? <Card><Empty>Nothing suggested yet. Stats fill up after the first updates.</Empty></Card> : null}
 
+      {/* Only sections that have something to show; empty ones are left out. */}
       <div className="dd-grid-2">
-        <Card title="Like rate over time">
+        <Card title="Over time">
           <RateCurve weeks={stats.weeks} />
-          <h3 className="dd-subhead">Songs per week</h3>
-          <Help>Green: saved to your library. Grey: the rest.</Help>
+          <Help>Songs per week; the green part was saved to your library.</Help>
           <Weeks weeks={stats.weeks} />
         </Card>
-        <Card title="Artists you liked most">
-          {stats.topArtists.length === 0 ? <p className="dd-muted">None yet.</p> : null}
-          {stats.topArtists.map((a) => <RateRow key={a.id} label={a.name} {...a} />)}
-        </Card>
+        {stats.topArtists.length ? (
+          <Card title="Artists you liked most">
+            {stats.topArtists.map((a) => <RateRow key={a.id} label={a.name} {...a} />)}
+          </Card>
+        ) : null}
+        {stats.profiles.length > 1 ? (
+          <Card title="By playlist">
+            {stats.profiles.map((p) => <RateRow key={p.key} label={p.name} {...p} />)}
+          </Card>
+        ) : null}
+        {stats.bestGenres.length ? (
+          <Card title="Genres that land">
+            {stats.bestGenres.map((g) => <RateRow key={g.genre} label={g.genre} {...g} />)}
+          </Card>
+        ) : null}
+        {stats.worstGenres.length ? (
+          <Card title="Rarely liked">
+            <Help>Candidates for your genre blocklist.</Help>
+            {stats.worstGenres.map((g) => <RateRow key={g.genre} label={g.genre} {...g} />)}
+          </Card>
+        ) : null}
+        {l.favourites.length || l.avoided.length ? (
+          <Card title="What the app learned">
+            <Help>{`From plays, likes and songs you passed over. Last checked ${fmtDate(l.lastLearnedAt)}.`}</Help>
+            <h3 className="dd-subhead">Preferred</h3>
+            <ScoreList items={l.favourites} empty="None yet." />
+            <h3 className="dd-subhead">Left out</h3>
+            <ScoreList items={l.avoided} empty="None." />
+          </Card>
+        ) : null}
       </div>
 
-      {stats.profiles.length > 1 ? (
-        <Card title="By playlist">
-          {stats.profiles.map((p) => <RateRow key={p.key} label={p.name} {...p} />)}
+      {stats.genreMap && stats.genreMap.coverage.withGenres > 0 ? (
+        <Card title="Genre map">
+          <GenreMap map={stats.genreMap} />
         </Card>
       ) : null}
 
-      <Card title="Genre map">
-        <GenreMap map={stats.genreMap} />
-      </Card>
-
-      <div className="dd-grid-2">
-        <Card title="Genres that land">
-          <Help>Like rate per genre, for genres with at least 3 suggestions.</Help>
-          {stats.bestGenres.length === 0 ? <p className="dd-muted">Not enough data yet.</p> : null}
-          {stats.bestGenres.map((g) => <RateRow key={g.genre} label={g.genre} {...g} />)}
-        </Card>
-        <Card title="Rarely liked">
-          <Help>Candidates for your genre blocklist.</Help>
-          {stats.worstGenres.length === 0 ? <p className="dd-muted">Nothing stands out.</p> : null}
-          {stats.worstGenres.map((g) => <RateRow key={g.genre} label={g.genre} {...g} />)}
-        </Card>
-      </div>
-
-      <Card title="What the learning picked up">
-        <Help>
-          {l.lastLearnedAt ? `Last checked ${fmtDate(l.lastLearnedAt)}.` : 'Nothing learned yet (or learning is off).'}
-          {' '}Plus points come from plays and likes, minus points from songs you passed over on days you listened.
-        </Help>
-        <div className="dd-grid-2">
-          <div>
-            <h3 className="dd-subhead">Preferred</h3>
-            <ScoreList items={l.favourites} empty="None yet." />
-          </div>
-          <div>
-            <h3 className="dd-subhead">Left out</h3>
-            <ScoreList items={l.avoided} empty="None." />
-          </div>
-        </div>
-      </Card>
-
       {stats.withoutDetails > 0 ? (
         <Help>
-          {stats.withoutDetails} older suggestions were saved before song details were stored
-          and count only in the totals and weeks.
+          {stats.withoutDetails} older suggestions count only in the totals and weeks.
         </Help>
       ) : null}
     </Shell>

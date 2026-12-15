@@ -78,7 +78,7 @@ export default function DiscoverDailyPlaylistOptions() {
     }
   };
 
-  const lead = 'What your daily songs are built from and how they should sound.';
+  const lead = 'Where new songs start from and how they should sound.';
   if (!draft) return <Shell title="Sound" lead={lead} loading={!error} error={error} />;
 
   const count = (id) => draft.seeds.filter((s) => s === id).length;
@@ -98,10 +98,7 @@ export default function DiscoverDailyPlaylistOptions() {
         title="Starting points"
         actions={<span className="dd-muted">{draft.seeds.length} of {MAX_SEEDS}</span>}
       >
-        <Help>
-          Each update picks songs similar to a few of your top tracks and artists. Choose up to five;
-          picking one kind twice gives it more weight.
-        </Help>
+        <Help>New songs are found next to these. Up to five; picking one twice gives it more weight.</Help>
         <div className="dd-seeds">
           {SEED_KINDS.map((k) => {
             const n = count(k.id);
@@ -139,10 +136,7 @@ export default function DiscoverDailyPlaylistOptions() {
       </Card>
 
       <Card title="Sound">
-        <Help>
-          Each slider keeps songs whose value lies between the two handles. A wide range brings
-          variety, a narrow one more of the same. Handles stay at least {MIN_GAP} apart.
-        </Help>
+        <Help>Songs between the two handles are preferred. Wide means variety, narrow means more of the same.</Help>
         <div className="dd-grid-2">
           {SLIDER_ORDER.map((key) => (
             <RangeField
@@ -150,6 +144,7 @@ export default function DiscoverDailyPlaylistOptions() {
               name={key}
               value={draft[key]}
               before={saved[key]}
+              compact
               minGap={MIN_GAP}
               disabled={busy}
               onChange={(v) => setDraft({ ...draft, [key]: v })}
