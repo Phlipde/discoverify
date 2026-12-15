@@ -27,12 +27,17 @@ const defaults = () => ({
     language: {
       enabled: false,
       allowed: [],
+      // languages to always leave out (works with or without `allowed`)
+      blocked: [],
       // what to do with songs whose language could not be found out
       unknown: 'keep',
       useLyrics: true,
       useMusicBrainz: true,
       maxLookups: 40,
     },
+    // Label country from the ISRC prefix (the label's, not the artist's!).
+    // mode 'allow' = only these countries, 'block' = leave these out.
+    country: { enabled: false, mode: 'block', codes: [] },
     ai: {
       useDeezer: false,
       heuristics: false,
