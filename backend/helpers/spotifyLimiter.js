@@ -1,12 +1,48 @@
 // One shared rate-limit gate for every call to api.spotify.com. Spotify's
 // limit is per app, so when one call gets 429 everything must stop until
 // Retry-After has passed; hammering on only extends the ban.
+const { AsyncLocalStorage } = require('node:async_hooks');
 const logger = require('./logger');
 
 const MAX_WAIT_MS = 10 * 1000; // wait this long for a short ban, else fail fast
 const DEFAULT_RETRY_S = 5;
 
 let blockedUntil = 0;
+
+// Pacing: a minimum gap between requests so a run spreads out instead of
+// bursting. Background work (the daily cron) is slow on purpose, nobody waits
+// for it; a person clicking Preview gets a faster, but still bounded, pace.
+// Tests (node --test) run unpaced.
+const underTest = !!process.env.NODE_TEST_CONTEXT;
+const numEnv = (name, dflt) => {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v >= 0 ? v : dflt;
+};
+const gaps = {
+  interactive: underTest ? 0 : numEnv('SPOTIFY_MIN_INTERVAL_MS', 300),
+  background: underTest ? 0 : numEnv('SPOTIFY_BG_INTERVAL_MS', 2000),
+};
+let nextSlot = 0;
+const context = new AsyncLocalStorage();
+
+/** Run fn so that every Spotify call inside it is paced as background work. */
+function runBackground(fn) {
+  return context.run({ background: true }, fn);
+}
+
+async function paceSlot() {
+  const gap = context.getStore() && context.getStore().background ? gaps.background : gaps.interactive;
+  if (!gap) return;
+  const at = Math.max(Date.now(), nextSlot);
+  nextSlot = at + gap;
+  const wait = at - Date.now();
+  if (wait > 0) await sleep(wait);
+}
+
+function configure(next) {
+  Object.assign(gaps, next);
+  nextSlot = 0;
+}
 
 function isSpotifyApi(url) {
   return typeof url === 'string' && url.startsWith('https://api.spotify.com/');
@@ -62,6 +98,7 @@ async function limitedFetch(url, opts) {
     const wait = remainingMs();
     if (wait > MAX_WAIT_MS) return blockedResponse();
     if (wait > 0) await sleep(wait + 50);
+    await paceSlot();
     const res = await rawFetch(url, opts);
     if (res.status !== 429) return res;
     const sec = note429(res);
@@ -70,4 +107,4 @@ async function limitedFetch(url, opts) {
   return blockedResponse();
 }
 
-module.exports = { limitedFetch, status, humanWait, _reset: () => { blockedUntil = 0; } };
+module.exports = { limitedFetch, status, humanWait, runBackground, configure, _reset: () => { blockedUntil = 0; } };
