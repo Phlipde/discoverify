@@ -61,3 +61,30 @@ test('max duration', () => {
 test('AI-flagged artist ids are removed', () => {
   assert.match(checkTrack(track(), filters, { aiArtistIds: new Set(['a1']) }).reason, /AI/);
 });
+
+test('country filter by ISRC prefix: block and allow, missing ISRC kept', () => {
+  const { checkCountry, countryFromIsrc, sanitizeCountry } = require('../helpers/country');
+  const t = (isrc) => ({ external_ids: isrc ? { isrc } : {} });
+  assert.strictEqual(countryFromIsrc(t('QMABC1234567')), 'US');
+  assert.strictEqual(countryFromIsrc(t('')), null);
+  const block = sanitizeCountry({ enabled: true, mode: 'block', codes: 'ru, kz,xx1' });
+  assert.deepStrictEqual(block.codes, ['RU', 'KZ']);
+  assert.match(checkCountry(t('RUA011100001'), block), /excluded/);
+  assert.strictEqual(checkCountry(t('DEA011100001'), block), null);
+  assert.strictEqual(checkCountry(t(''), block), null);
+  const allow = sanitizeCountry({ enabled: true, mode: 'allow', codes: ['DE', 'AT'] });
+  assert.strictEqual(checkCountry(t('DEA011100001'), allow), null);
+  assert.match(checkCountry(t('GBA011100001'), allow), /not in your list/);
+  assert.strictEqual(checkCountry(t('GBA011100001'), { enabled: false, mode: 'allow', codes: ['DE'] }), null);
+});
+
+test('excluded languages work alone and with an allow list', () => {
+  const { checkLanguage } = require('../helpers/language');
+  const base = { enabled: true, allowed: [], blocked: ['ru'], unknown: 'drop' };
+  assert.match(checkLanguage({ lang: 'ru', source: 'lyrics' }, base), /excluded/);
+  assert.strictEqual(checkLanguage({ lang: 'de', source: 'lyrics' }, base), null);
+  assert.strictEqual(checkLanguage({ lang: null }, base), null); // exclude-only keeps unknown
+  const both = { ...base, allowed: ['de', 'en'], blocked: ['en'] };
+  assert.match(checkLanguage({ lang: 'en' }, both), /excluded/);
+  assert.match(checkLanguage({ lang: 'fr' }, both), /language fr/);
+});

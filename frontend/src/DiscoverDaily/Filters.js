@@ -5,6 +5,7 @@ import CircularProgress from '@material-ui/core/CircularProgress';
 import Slider from '@material-ui/core/Slider';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
+import LocaleExtras from './LocaleExtras';
 import SliderInfo from '../components/SliderInfo';
 import SourcingEditor from '../components/SourcingEditor';
 import SLIDER_INFO, { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
@@ -878,6 +879,8 @@ export default function DiscoverDailyFilters() {
             the more reliable tool.
           </p>
         </div>
+
+        <LocaleExtras filters={filters} set={set} languageOptions={LANGUAGE_OPTIONS} />
 
         <div style={box}>
           <h4>AI-generated music</h4>

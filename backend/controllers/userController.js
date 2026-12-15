@@ -13,6 +13,7 @@ const skipLog = require('../helpers/skipLog');
 const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 const { LANGUAGES } = require('../helpers/language');
+const { sanitizeCountry } = require('../helpers/country');
 const { configured: mailConfigured } = require('../helpers/mailer');
 const secretBox = require('../helpers/secretBox');
 
@@ -338,6 +339,7 @@ class UserController {
     return {
       enabled: !!l.enabled,
       allowed: [...new Set((l.allowed || []).map((x) => String(x).toLowerCase()).filter((x) => LANGUAGES[x]))],
+      blocked: [...new Set((l.blocked || []).map((x) => String(x).toLowerCase()).filter((x) => LANGUAGES[x]))],
       unknown: l.unknown === 'drop' ? 'drop' : 'keep',
       useLyrics: l.useLyrics !== false,
       useMusicBrainz: l.useMusicBrainz !== false,
@@ -361,6 +363,7 @@ class UserController {
       ],
       blockAudiobookPatterns: f.blockAudiobookPatterns !== false,
       maxDurationMinutes: Math.max(0, Number(f.maxDurationMinutes) || 0),
+      country: sanitizeCountry((input && input.country) || {}, current.country || {}),
       language: UserController.sanitizeLanguage(
         (input && input.language) || {},
         current.language || {}
