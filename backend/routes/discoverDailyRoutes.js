@@ -15,6 +15,7 @@ const { testListenbrainz, lbConfig } = require('../helpers/similarSources');
 const jobs = require('../helpers/jobs');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
+const { songInfo } = require('../helpers/songInfo');
 
 const router = express.Router();
 const app = express();
@@ -598,6 +599,16 @@ router.get('/skipped', async function (req, res) {
     return res.status(500).send({ success: false, error: err.message });
   }
 });
+
+// Song card: track basics, audio features (ReccoBeats, may be null) and notes.
+router.post(
+  '/songInfo',
+  filterRoute(async (userId, body) => {
+    const trackId = String(body.trackId || '');
+    if (!/^[A-Za-z0-9]{10,30}$/.test(trackId)) throw new Error('Invalid trackId');
+    return songInfo(await UserController.getUser(userId), trackId, body.accessToken);
+  })
+);
 
 router.post(
   '/updateMail',
