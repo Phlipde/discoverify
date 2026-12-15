@@ -152,7 +152,7 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
         color: var(--dd-muted) !important;
         text-decoration: none !important;
         font: inherit;
-        font-size: 11px;
+        font-size: 0.72rem;
         font-weight: 600;
         cursor: pointer;
         &.active { color: var(--dd-text) !important; }
@@ -762,19 +762,27 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 
 // Landing (logged out / login): strips fill the right half
 .dd-landing .dd-strips {
-    flex: 0 0 auto;
-    .dd-strip { flex: 0 0 clamp(104px, 10vw, 140px); }
+    // Fixed strip widths: Safari sizes an auto-width flex item from the
+    // covers' natural size (300px+) and then squeezes the text column.
+    --strip-w: 136px;
+    flex: none;
+    .dd-strip { flex: none; width: var(--strip-w); }
     height: 100vh;
     position: sticky;
     top: 0;
     padding: 0 var(--dd-s4) 0 0;
 }
+@media (max-width: 1280px) { .dd-landing .dd-strips { --strip-w: 116px; } }
+@media (max-width: 960px) { .dd-landing .dd-strips { --strip-w: 100px; } }
+.dd-landing-text { min-width: 300px; }
+.dd-strip-tile img { max-width: 100%; }
 @media (max-width: 760px) {
+    .dd-landing-text { min-width: 0; }
     // on phones the strips become a short band above the text
     .dd-landing { flex-direction: column-reverse; }
     .dd-landing .dd-strips { height: 38vh; position: static; flex: none; padding: 0 var(--dd-s3); }
     .dd-landing .dd-strips .dd-strip-2 { display: block; }
-    .dd-landing .dd-strips .dd-strip { flex: 1 1 0; }
+    .dd-landing .dd-strips .dd-strip { flex: 1 1 0; width: auto; min-width: 0; }
 }
 
 // A low band of strips used as a page backdrop (e.g. Home with own covers)
@@ -918,3 +926,14 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 @media (max-width: 760px) {
     .dd-savebar { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
+
+// Status card with the playlist cover
+.dd-status-pl { display: flex; align-items: center; gap: var(--dd-s4); }
+.dd-status-pl .dd-cover { flex: none; width: 72px; height: 72px; }
+.dd-status a { color: var(--dd-text); font-weight: 600; }
+.dd-error-text { color: var(--dd-danger); font-size: var(--dd-fs-sm); margin-top: var(--dd-s2); }
+
+// A bit larger overall: every rem-based size follows the root font size.
+html { font-size: 106.25%; }               // 17px
+@media (min-width: 1100px) { html { font-size: 112.5%; } }  // 18px
+.dd-status .dd-muted { font-size: var(--dd-fs-md); }
