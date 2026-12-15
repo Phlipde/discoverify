@@ -8,7 +8,7 @@
 //      looked up with Spotify search.
 // Every candidate is then loaded from Spotify (GET /tracks/{id}) so the
 // filters see album names, artist ids and ISRCs.
-const { limitedFetch: fetch } = require('./spotifyLimiter');
+const { limitedFetch: fetch, withFeature } = require('./spotifyLimiter');
 const logger = require('./logger');
 const settings = require('./settings');
 const { fromSimilarSources } = require('./similarSources');
@@ -244,7 +244,7 @@ const TRACK_TTL_MS = 6 * 3600 * 1000;
 const TRACK_CACHE_MAX = 3000;
 const trackCache = new Map(); // id -> { at, track }
 
-async function loadTracks(ids, accessToken, now = Date.now()) {
+async function loadTracksImpl(ids, accessToken, now = Date.now()) {
   const tracks = [];
   for (const id of ids) {
     const hit = trackCache.get(id);
@@ -354,6 +354,8 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
   );
   return tracks;
 }
+
+const loadTracks = (...args) => withFeature('candidates', () => loadTracksImpl(...args));
 
 module.exports = {
   featureTargets,

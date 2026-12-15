@@ -15,6 +15,7 @@ export default function DiscoverDailyAdmin() {
   const [busy, setBusy] = useState(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [usage, setUsage] = useState(null);
 
   const call = async (action, body, label, afterStart) => {
     setBusy(label || action);
@@ -40,7 +41,12 @@ export default function DiscoverDailyAdmin() {
     const usr = JSON.parse(stored);
     setMe(usr);
     DiscoverDailyHelper.admin('users', usr.userId, usr.refreshToken)
-      .then(setData)
+      .then((res) => {
+        setData(res);
+        DiscoverDailyHelper.admin('usage', usr.userId, usr.refreshToken)
+          .then((u) => setUsage(u.usage))
+          .catch(() => {});
+      })
       .catch(() => setError('No access. Only the Spotify user set as ADMIN_USERID can open this page.'));
   }, []);
 
@@ -172,6 +178,37 @@ export default function DiscoverDailyAdmin() {
             : 'none. Set ntfy, Telegram or a webhook in the server settings below or in the container.'}
         </Help>
       </Card>
+
+      {usage ? (
+        <Card title="Spotify usage today">
+          <Help>
+            {usage.spotify.used} Spotify requests
+            {usage.spotify.budget ? ` of ${usage.spotify.budget} budget` : ' (no budget set)'}
+            {' '}({usage.day}, resets 00:00 UTC).
+          </Help>
+          <table className="dd-table">
+            <thead>
+              <tr><th>Feature</th><th>Spotify requests today</th><th>Uses today / limit</th></tr>
+            </thead>
+            <tbody>
+              {usage.spotify.byFeature.map((f) => {
+                const lim = usage.features.find((x) => x.feature === f.feature);
+                return (
+                  <tr key={f.feature}>
+                    <td>{f.feature}</td>
+                    <td>{f.count}</td>
+                    <td>{lim ? `${lim.used} / ${lim.limit || '∞'}` : ''}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <Help>
+            Change the budget with SPOTIFY_DAILY_BUDGET and per-feature limits with LIMIT_&lt;FEATURE&gt;
+            (preview, mood, manualUpdate, adminUpdate, explain, songInfo) in the container; 0 means unlimited.
+          </Help>
+        </Card>
+      ) : null}
 
       <ServerSettings me={me} onMessage={setMessage} onError={setError} />
     </Shell>

@@ -1,7 +1,7 @@
 /* eslint-disable no-restricted-syntax, no-await-in-loop */
 // Applies the user's blocklist and AI filter to candidate tracks before they
 // are written to the playlist.
-const { limitedFetch: fetch } = require('./spotifyLimiter');
+const { limitedFetch: fetch, withFeature } = require('./spotifyLimiter');
 
 const ArtistCache = require('../models/artistCacheSchema');
 const { checkTrack } = require('./trackFilter');
@@ -63,7 +63,7 @@ function trackSummary(track) {
 /**
  * @returns {Promise<{ kept: object[], blocked: {track: object, reason: string}[] }>}
  */
-async function filterTracks(user, tracks, accessToken) {
+async function filterTracksImpl(user, tracks, accessToken) {
   const filters = (user.filters && user.filters.toObject
     ? user.filters.toObject()
     : user.filters) || {};
@@ -188,5 +188,7 @@ async function filterTracks(user, tracks, accessToken) {
 
   return { kept, blocked };
 }
+
+const filterTracks = (...args) => withFeature('filters', () => filterTracksImpl(...args));
 
 module.exports = { filterTracks, trackSummary };

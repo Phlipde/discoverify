@@ -3,14 +3,14 @@
 // track popularity and artist top tracks, so "deep" is found structurally:
 // only full albums (no singles, compilations, live or deluxe repeats), and only
 // tracks from track 4 onwards, since the first three are usually the singles.
-const { limitedFetch: fetch } = require('./spotifyLimiter');
+const { limitedFetch: fetch, withFeature } = require('./spotifyLimiter');
 const logger = require('./logger');
 const taste = require('./taste');
 const history = require('./historyStore');
 
 const MAX_ARTISTS = 8;
 const MIN_TRACK_NUMBER = 4;
-const ALBUM_TTL_MS = 6 * 3600 * 1000;
+const ALBUM_TTL_MS = 7 * 24 * 3600 * 1000; // an artist's studio albums rarely change
 const ALBUM_CACHE_MAX = 300;
 const LIVE_RE = /\b(live|unplugged|remix(es|ed)?|karaoke|instrumentals?|demos?|greatest hits|best of|anthology|collection|sessions?)\b/i;
 
@@ -59,6 +59,20 @@ async function albumsOf(artistId, accessToken, now = Date.now()) {
   return albums;
 }
 
+// An album's track list does not change: keep it for the same week as the
+// album list, so deep cuts cost requests only for albums not seen yet.
+const trackCache = new Map();
+async function albumTracks(albumId, accessToken, now = Date.now()) {
+  const hit = trackCache.get(albumId);
+  if (hit && now - hit.at < ALBUM_TTL_MS) return hit.body;
+  const body = await getJson(`https://api.spotify.com/v1/albums/${albumId}/tracks?limit=50`, accessToken);
+  if (body) {
+    if (trackCache.size >= ALBUM_CACHE_MAX) trackCache.delete(trackCache.keys().next().value);
+    trackCache.set(albumId, { at: now, body });
+  }
+  return body;
+}
+
 function shuffle(list) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i -= 1) {
@@ -74,7 +88,7 @@ function shuffle(list) {
  * @param {number} want  how many track ids to return
  * @returns {Promise<string[]>} Spotify track ids
  */
-async function deepCutIds(user, seeds, accessToken, want) {
+async function deepCutIdsImpl(user, seeds, accessToken, want) {
   try {
     if (!want || want < 1) return [];
     const liked = taste.favouriteArtists(user && user.taste, MAX_ARTISTS);
@@ -92,10 +106,7 @@ async function deepCutIds(user, seeds, accessToken, want) {
     }
     for (const { artistId, album } of shuffle(perAlbum)) {
       if (picks.length >= budget) break;
-      const body = await getJson(
-        `https://api.spotify.com/v1/albums/${album.id}/tracks?limit=50`,
-        accessToken
-      );
+      const body = await albumTracks(album.id, accessToken);
       const items = ((body && body.items) || []).filter(
         (t) =>
           t && t.id &&
@@ -118,5 +129,7 @@ async function deepCutIds(user, seeds, accessToken, want) {
     return [];
   }
 }
+
+const deepCutIds = (...args) => withFeature('deepCuts', () => deepCutIdsImpl(...args));
 
 module.exports = { deepCutIds, albumsOf, clampShare, MIN_TRACK_NUMBER, _cache: albumCache };

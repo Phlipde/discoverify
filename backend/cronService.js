@@ -8,7 +8,7 @@ const logger = require('./helpers/logger');
 const { notify } = require('./helpers/notifier');
 const weeklyMail = require('./helpers/weeklyMail');
 const settings = require('./helpers/settings');
-const { runBackground } = require('./helpers/spotifyLimiter');
+const { runBackground, withFeature } = require('./helpers/spotifyLimiter');
 
 async function run() {
     const start = Date.now();
@@ -32,7 +32,7 @@ async function run() {
     try {
       // Paced slowly: nobody waits for the daily run, and a burst of requests
       // is what gets the whole app rate-limited by Spotify.
-      await runBackground(() => SpotifyHelper.updatePlaylists(users));
+      await withFeature('dailyRun', () => runBackground(() => SpotifyHelper.updatePlaylists(users)));
     } catch (e) {
       logger.error({ event: 'cron_run_failed', err: e.message }, 'Cron run failed');
       await notify('Discoverify: Täglicher Lauf fehlgeschlagen', e.message);
