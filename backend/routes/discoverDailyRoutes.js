@@ -9,6 +9,8 @@ const { notify, channels } = require('../helpers/notifier');
 const { buildStats } = require('../helpers/stats');
 const { preview } = require('../helpers/preview');
 const { testListenbrainz, lbConfig } = require('../helpers/similarSources');
+const jobs = require('../helpers/jobs');
+const skipLog = require('../helpers/skipLog');
 
 const router = express.Router();
 const app = express();
@@ -504,6 +506,8 @@ router.post(
   })
 );
 
+// The dry run takes minutes, longer than proxies wait for a response, so it
+// runs as a background job: POST starts it, GET .../status/:jobId polls it.
 router.post(
   '/preview',
   filterRoute(async (userId, body) => {
@@ -523,9 +527,59 @@ router.post(
                 : undefined,
         }
       : null;
-    return { preview: await preview(user, userId, body.profileId, body.accessToken, overrides) };
+    const started = jobs.start(`preview:${userId}`, async (setProgress) => ({
+      preview: await preview(user, userId, body.profileId, body.accessToken, overrides, setProgress),
+    }));
+    return started;
   })
 );
+
+// GET: credentials in headers (x-user-id + Authorization: Bearer <token>)
+async function getAuth(req, res) {
+  const userId = req.get('x-user-id');
+  const m = /^Bearer (.+)$/.exec(req.get('authorization') || '');
+  if (!(await validate(userId, m && m[1]))) {
+    res.status(403).send({ success: false });
+    return null;
+  }
+  return userId;
+}
+
+function jobStatus(prefix, requireAdmin) {
+  return async function (req, res) {
+    try {
+      const userId = await getAuth(req, res);
+      if (!userId) return undefined;
+      if (requireAdmin && !isAdminId(userId)) return res.status(403).send({ success: false });
+      const status = jobs.get(`${prefix}:${userId}`, req.params.jobId);
+      if (!status) return res.status(404).send({ success: false, error: 'Job nicht gefunden (abgelaufen?)' });
+      return res.send({ success: true, ...status });
+    } catch (err) {
+      return res.status(500).send({ success: false, error: err.message });
+    }
+  };
+}
+
+router.get('/preview/status/:jobId', jobStatus('preview', false));
+
+// Songs the runs left out, with the reason. ?reason=<kind>&limit=&offset=
+router.get('/skipped', async function (req, res) {
+  try {
+    const userId = await getAuth(req, res);
+    if (!userId) return undefined;
+    const user = await UserController.getUser(userId);
+    if (!user) return res.status(404).send({ success: false });
+    const out = skipLog.list(user.userId, {
+      reason: req.query.reason ? String(req.query.reason) : undefined,
+      limit: req.query.limit,
+      offset: req.query.offset,
+    });
+    return res.send({ success: true, ...out, cap: skipLog.CAP });
+  } catch (err) {
+    logger.error({ event: 'skipped_failed', err: err.message }, 'Listing skipped tracks failed');
+    return res.status(500).send({ success: false, error: err.message });
+  }
+});
 
 router.post(
   '/rateTrack',
@@ -646,10 +700,15 @@ router.post(
   adminRoute(async (body) => {
     const user = await UserController.getUser(String(body.target));
     if (!user) throw new Error('User not found');
-    const run = await runUpdate(user);
-    return { run, ...(await adminUsers()) };
+    return jobs.start(`admin:${body.userId}`, async (setProgress) => {
+      setProgress(`Playlist wird aktualisiert: ${body.target}`);
+      const run = await runUpdate(user);
+      return { run, ...(await adminUsers()) };
+    });
   })
 );
+
+router.get('/admin/update/status/:jobId', jobStatus('admin', true));
 
 router.post(
   '/admin/updateAll',

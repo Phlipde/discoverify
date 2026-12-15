@@ -50,6 +50,14 @@ function midpoint(range, scale = 100) {
 }
 
 // Old playlist options are [min, max] in 0-100; ReccoBeats wants one target.
+// A slider left at (or near) its full default range means "don't care". The
+// old code still sent its midpoint (0.5 energy, 0.5 valence, ...) as a target,
+// which pulled every recommendation towards the average song and away from the
+// seeds' actual taste. Only a slider the user narrowed counts as a target.
+function isOpenRange(range, openWidth = 80) {
+  return !Array.isArray(range) || range.length !== 2 || Number(range[1]) - Number(range[0]) >= openWidth;
+}
+
 function featureTargets(options = {}) {
   const t = {};
   for (const f of [
@@ -59,10 +67,11 @@ function featureTargets(options = {}) {
     'instrumentalness',
     'valence',
   ]) {
+    if (isOpenRange(options[f])) continue;
     const v = midpoint(options[f]);
     if (v !== null && !Number.isNaN(v)) t[f] = Math.min(1, Math.max(0, v));
   }
-  const pop = midpoint(options.popularity, 1);
+  const pop = isOpenRange(options.popularity, 50) ? null : midpoint(options.popularity, 1);
   if (pop !== null && !Number.isNaN(pop)) t.popularity = Math.round(pop);
   return t;
 }
@@ -75,6 +84,42 @@ function reccoBeatsUrl(seeds, targets, size, negativeSeeds = []) {
   }
   for (const [k, v] of Object.entries(targets)) params.set(k, String(v));
   return `${RECCOBEATS_URL}?${params.toString()}`;
+}
+
+/**
+ * One mixed 5-seed request returns songs near the *average* of the seeds,
+ * which sounds random when the seeds differ. So ask per seed as well and rank
+ * by how many seed lists a song appears in (the combined list counts too).
+ * @returns {Promise<string[]>} Spotify track ids, most-agreed first
+ */
+async function fromReccoBeatsVoted(seedTrackIds, options, negativeSeeds = []) {
+  const combined = await fromReccoBeats(seedTrackIds, options, negativeSeeds);
+  if (seedTrackIds.length < 2) return combined;
+  const targets = featureTargets(options);
+  const votes = new Map();
+  const bump = (id, rank, weight) => {
+    const v = votes.get(id) || { n: 0, best: 1e9 };
+    v.n += weight;
+    v.best = Math.min(v.best, rank);
+    votes.set(id, v);
+  };
+  combined.forEach((id, i) => bump(id, i, 1));
+  for (const seed of seedTrackIds) {
+    try {
+      const one = await getJson(reccoBeatsUrl([seed], targets, 40));
+      if (one.ok) {
+        ((one.body && one.body.content) || [])
+          .map((t) => spotifyIdFromHref(t.href))
+          .filter(Boolean)
+          .forEach((id, i) => bump(id, i, 1));
+      }
+    } catch (err) {
+      logger.warn({ event: 'reccobeats_failed', err: err.message }, 'ReccoBeats seed request failed');
+    }
+  }
+  return [...votes.entries()]
+    .sort((a, b) => b[1].n - a[1].n || a[1].best - b[1].best)
+    .map(([id]) => id);
 }
 
 /** @returns {Promise<string[]>} Spotify track ids */
@@ -199,15 +244,6 @@ async function loadTracks(ids, accessToken) {
   return tracks;
 }
 
-function shuffle(arr) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
 /**
  * @param {object} options  user.playlistOptions
  * @param {{tracks: string[], artists: string[]}} seeds  Spotify ids
@@ -220,7 +256,7 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
     ...(await tracksForArtists(seeds.artists, accessToken)),
   ].slice(0, 5);
 
-  let ids = await fromReccoBeats(seedTracks, options, extra.negativeSeeds || []);
+  let ids = await fromReccoBeatsVoted(seedTracks, options, extra.negativeSeeds || []);
   const source = { reccobeats: ids.length, lastfm: 0 };
   if (extra.explain) {
     // dry run: remember where each candidate came from
@@ -259,7 +295,9 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
   const seedSet = new Set(seedTracks);
   ids = [...new Set(ids)].filter((id) => !seedSet.has(id));
   // a comparison needs the same order for both runs
-  ids = (extra.noShuffle ? ids : shuffle(ids)).slice(0, MAX_CANDIDATES);
+  // keep the agreement order (best-fitting first); the old full shuffle threw
+  // that signal away. Only the Last.fm tail stays in arrival order.
+  ids = ids.slice(0, MAX_CANDIDATES);
 
   const tracks = await loadTracks(ids, accessToken);
 
@@ -283,6 +321,8 @@ module.exports = {
   featureTargets,
   fromLastFm,
   fromReccoBeats,
+  fromReccoBeatsVoted,
+  isOpenRange,
   getCandidates,
   loadTracks,
   reccoBeatsUrl,

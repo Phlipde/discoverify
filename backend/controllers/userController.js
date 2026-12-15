@@ -9,6 +9,7 @@ const logger = require('../helpers/logger');
 
 const crypto = require('crypto');
 const history = require('../helpers/historyStore');
+const skipLog = require('../helpers/skipLog');
 const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 const secretBox = require('../helpers/secretBox');
@@ -66,7 +67,10 @@ class UserController {
     logger.info({ event: 'user_unsubscribe', userId }, 'User unsubscribed');
 
     const existing = await UserController.getUser(userId);
-    if (existing) history.forget(existing.userId);
+    if (existing) {
+      history.forget(existing.userId);
+      skipLog.forget(existing.userId);
+    }
 
     const deleteResponse = await UserModel.deleteOne({
       userId: { $in: getEncryptedUserIdCandidates(userId) },
