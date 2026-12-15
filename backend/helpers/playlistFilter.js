@@ -1,7 +1,7 @@
 /* eslint-disable no-restricted-syntax, no-await-in-loop */
 // Applies the user's blocklist and AI filter to candidate tracks before they
 // are written to the playlist.
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 
 const ArtistCache = require('../models/artistCacheSchema');
 const { checkTrack } = require('./trackFilter');

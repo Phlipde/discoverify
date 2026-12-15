@@ -1,6 +1,6 @@
 /* eslint-disable no-restricted-syntax */
 require('dotenv').config();
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 const fs = require('fs');
 
 const UserController = require('../controllers/userController');

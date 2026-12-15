@@ -3,7 +3,7 @@
 // titles/artists of the user's top songs and rated songs to Google, gets back
 // ~count songs as [{title, artist}], resolves each through Spotify search.
 // One answer per user per day is cached so a dry run and the real run share it.
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 const gemini = require('./gemini');
 const logger = require('./logger');
 

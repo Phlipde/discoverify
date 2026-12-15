@@ -3,7 +3,7 @@
 // track popularity and artist top tracks, so "deep" is found structurally:
 // only full albums (no singles, compilations, live or deluxe repeats), and only
 // tracks from track 4 onwards, since the first three are usually the singles.
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 const logger = require('./logger');
 const taste = require('./taste');
 const history = require('./historyStore');

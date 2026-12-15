@@ -1,6 +1,6 @@
 // Release radar: new releases (last 4 weeks) from artists you liked through
 // Discoverify get a slot at the top of the main playlist.
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 const logger = require('./logger');
 const { favouriteArtists } = require('./taste');
 

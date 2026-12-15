@@ -8,7 +8,7 @@
 //      looked up with Spotify search.
 // Every candidate is then loaded from Spotify (GET /tracks/{id}) so the
 // filters see album names, artist ids and ISRCs.
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 const logger = require('./logger');
 const settings = require('./settings');
 const { fromSimilarSources } = require('./similarSources');

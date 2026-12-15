@@ -5,7 +5,7 @@
 // search. Every network call fails soft (logs, returns []).
 // Last.fm and ListenBrainz are interchangeable; ListenBrainz needs only a
 // username (token optional), Last.fm needs LASTFM_API_KEY (paid Pro now).
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 const logger = require('./logger');
 const settings = require('./settings');
 const secretBox = require('./secretBox');

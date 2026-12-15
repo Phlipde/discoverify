@@ -2,7 +2,7 @@
 // Archiv" playlist, so nothing good gets lost when the daily playlist is
 // replaced. features.archive is 'daily' (every run), 'weekly' (Sundays,
 // whole week at once) or 'off'.
-const fetch = require('node-fetch');
+const { limitedFetch: fetch } = require('./spotifyLimiter');
 const history = require('./historyStore');
 const logger = require('./logger');
 
