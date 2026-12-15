@@ -118,6 +118,13 @@ function ExtraPlaylistEditor({ extra, playlists, usedBy, busy, onSave, onPick, o
   );
 }
 
+const LANGUAGE_OPTIONS = [
+  ['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['es', 'Español'],
+  ['it', 'Italiano'], ['pt', 'Português'], ['nl', 'Nederlands'],
+  ['sv', 'Svenska'], ['tr', 'Türkçe'], ['pl', 'Polski'],
+];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 export default function DiscoverDailyFilters() {
   const [user, setUser] = useState(null);
   const [state, setState] = useState(null);
@@ -128,6 +135,7 @@ export default function DiscoverDailyFilters() {
   const [newExtraName, setNewExtraName] = useState('');
   const [newExtraPreset, setNewExtraPreset] = useState('chill');
   const [newGenre, setNewGenre] = useState('');
+  const [mailDraft, setMailDraft] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -181,6 +189,32 @@ export default function DiscoverDailyFilters() {
   }
 
   const set = (patch) => setFilters({ ...filters, ...patch });
+  const lang = filters.language || {
+    enabled: false, allowed: [], unknown: 'keep', useLyrics: true, useMusicBrainz: true, maxLookups: 40,
+  };
+  const setLang = (patch) => set({ language: { ...lang, ...patch } });
+  const toggleLang = (code) =>
+    setLang({
+      allowed: lang.allowed.includes(code)
+        ? lang.allowed.filter((c) => c !== code)
+        : [...lang.allowed, code],
+    });
+  const mail = mailDraft || state.mail || { enabled: false, address: '', day: 0 };
+  const setMail = (patch) => setMailDraft({ ...mail, ...patch });
+  const saveMail = () =>
+    run(async () => {
+      apply(await DiscoverDailyHelper.updateMail(user.userId, user.refreshToken, mail));
+      setMailDraft(null);
+    }, 'Weekly mail saved.');
+  const testMail = () =>
+    run(async () => {
+      if (mailDraft) {
+        apply(await DiscoverDailyHelper.updateMail(user.userId, user.refreshToken, mail));
+        setMailDraft(null);
+      }
+      const r = await DiscoverDailyHelper.sendTestMail(user.userId, user.refreshToken);
+      apply(r);
+    }, 'Test mail sent. Check your inbox (and spam folder).');
   const setAi = (patch) => set({ ai: { ...filters.ai, ...patch } });
 
   const save = () =>
@@ -681,6 +715,94 @@ export default function DiscoverDailyFilters() {
         </div>
 
         <div style={box}>
+          <h4>Language</h4>
+          <p style={small}>
+            Spotify has no language field, so this is a best guess. Per song it
+            checks, in this order: the lyrics (LRCLIB, language detected from
+            common words; most reliable, but not every song has lyrics there),
+            language words in the artist&apos;s genre tags (&quot;german hip
+            hop&quot;, &quot;schlager&quot;), and the artist&apos;s home country
+            from MusicBrainz (weakest: a German band can sing English). Results
+            are cached; each run only looks up a limited number of new songs, the
+            rest is checked on the following days. Songs that have not been
+            checked yet are kept.
+          </p>
+          <label style={{ display: 'block' }}>
+            <input
+              type="checkbox"
+              checked={lang.enabled}
+              onChange={(e) => setLang({ enabled: e.target.checked })}
+            />{' '}
+            Only keep songs in these languages
+          </label>
+          {lang.enabled ? (
+            <>
+              <div style={{ margin: '8px 0' }}>
+                {LANGUAGE_OPTIONS.map(([code, label]) => (
+                  <label key={code} style={{ display: 'inline-block', marginRight: 14 }}>
+                    <input
+                      type="checkbox"
+                      checked={lang.allowed.includes(code)}
+                      onChange={() => toggleLang(code)}
+                    />{' '}
+                    {label}
+                  </label>
+                ))}
+              </div>
+              {lang.allowed.length === 0 ? (
+                <p style={small}>Pick at least one language, otherwise nothing is filtered.</p>
+              ) : null}
+              <label style={{ display: 'block', marginTop: 8 }}>
+                Songs whose language could not be found out:{' '}
+                <select
+                  value={lang.unknown}
+                  onChange={(e) => setLang({ unknown: e.target.value })}
+                >
+                  <option value="keep">keep them</option>
+                  <option value="drop">drop them</option>
+                </select>
+              </label>
+              <p style={small}>
+                Instrumentals are always kept. &quot;Drop&quot; is stricter but
+                removes many songs, since lyrics are missing for a lot of newer
+                or smaller artists.
+              </p>
+              <label style={{ display: 'block' }}>
+                <input
+                  type="checkbox"
+                  checked={lang.useLyrics}
+                  onChange={(e) => setLang({ useLyrics: e.target.checked })}
+                />{' '}
+                Look up lyrics (sends artist and song title to lrclib.net)
+              </label>
+              <label style={{ display: 'block', marginTop: 4 }}>
+                <input
+                  type="checkbox"
+                  checked={lang.useMusicBrainz}
+                  onChange={(e) => setLang({ useMusicBrainz: e.target.checked })}
+                />{' '}
+                Use the artist&apos;s home country as a fallback (sends the artist name to musicbrainz.org, 1 request per second)
+              </label>
+              <label style={{ display: 'block', marginTop: 8 }}>
+                New lookups per run{' '}
+                <input
+                  type="number"
+                  min="5"
+                  max="200"
+                  value={lang.maxLookups}
+                  onChange={(e) => setLang({ maxLookups: e.target.value })}
+                  style={{ width: 70 }}
+                />
+              </label>
+            </>
+          ) : null}
+          <p style={small}>
+            For &quot;no Schlager&quot; and similar, the genre blocklist above is
+            the more reliable tool.
+          </p>
+        </div>
+
+        <div style={box}>
           <h4>AI-generated music</h4>
           <p style={small}>
             Best effort only: no service can reliably detect all AI music. Your
@@ -761,6 +883,56 @@ export default function DiscoverDailyFilters() {
               </span>
             ))
           )}
+        </div>
+
+        <div style={box}>
+          <h4>Weekly mail</h4>
+          <p style={small}>
+            Once a week you get a mail with that week&apos;s songs, covers and
+            thumbs up/down links. A tap on a link asks once for confirmation and then
+            counts as a rating, same as the buttons in the app.
+          </p>
+          {!mail.smtpConfigured && !(state.mail && state.mail.smtpConfigured) ? (
+            <p style={{ color: '#f0a050' }}>
+              The server has no SMTP settings yet (SMTP_HOST, MAIL_FROM, see the
+              Unraid template), so no mail can be sent.
+            </p>
+          ) : null}
+          <label style={{ display: 'block' }}>
+            <input
+              type="checkbox"
+              checked={!!mail.enabled}
+              onChange={(e) => setMail({ enabled: e.target.checked })}
+            />{' '}
+            Send me the weekly mail
+          </label>
+          <label style={{ display: 'block', marginTop: 8 }}>
+            Address{' '}
+            <input
+              type="email"
+              value={mail.address}
+              onChange={(e) => setMail({ address: e.target.value })}
+              style={{ width: 260 }}
+            />
+          </label>
+          <label style={{ display: 'block', marginTop: 8 }}>
+            Day{' '}
+            <select value={mail.day} onChange={(e) => setMail({ day: Number(e.target.value) })}>
+              {WEEKDAYS.map((d, i) => (
+                <option key={d} value={i}>{d}</option>
+              ))}
+            </select>{' '}
+            (sent after the daily update)
+          </label>
+          {state.mail && state.mail.lastSentAt ? (
+            <p style={small}>Last sent {new Date(state.mail.lastSentAt).toLocaleString()}.</p>
+          ) : null}
+          <button style={{ marginTop: 10 }} disabled={busy} onClick={saveMail}>
+            Save mail settings
+          </button>{' '}
+          <button disabled={busy || !mail.address} onClick={testMail}>
+            Send test mail now
+          </button>
         </div>
 
         <div style={box}>

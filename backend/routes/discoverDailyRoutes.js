@@ -8,6 +8,9 @@ const logger = require('../helpers/logger');
 const { notify, channels } = require('../helpers/notifier');
 const { buildStats } = require('../helpers/stats');
 const { preview } = require('../helpers/preview');
+const weeklyMail = require('../helpers/weeklyMail');
+const { verifyRatingToken } = require('../helpers/ratingToken');
+const historyStore = require('../helpers/historyStore');
 
 const router = express.Router();
 const app = express();
@@ -506,6 +509,65 @@ router.post(
     return { preview: await preview(user, userId, body.profileId, body.accessToken, overrides) };
   })
 );
+
+router.post(
+  '/updateMail',
+  filterRoute((userId, body) => UserController.updateMail(userId, body.mail || {}))
+);
+
+router.post(
+  '/sendTestMail',
+  filterRoute(async (userId) => {
+    const user = await UserController.getUser(userId);
+    const n = await weeklyMail.sendFor(user, { force: true });
+    return { sent: n, ...UserController.filterState(user) };
+  })
+);
+
+// --- links from the weekly mail (no Spotify session, signed token instead) ---
+function mailPage(res, status, title, body, form) {
+  res
+    .status(status)
+    .set('Cache-Control', 'no-store')
+    .type('html')
+    .send(`<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${weeklyMail.esc(title)}</title></head><body style="font:16px/1.4 Arial,sans-serif;max-width:420px;margin:15vh auto;padding:0 16px;text-align:center">
+<h2>${weeklyMail.esc(title)}</h2><p>${body}</p>${form || ''}</body></html>`);
+}
+
+// GET only shows a confirmation; mail scanners that pre-open links must not rate songs.
+router.get('/mail/rate', async (req, res) => {
+  const p = verifyRatingToken(req.query.t);
+  if (!p) return mailPage(res, 400, 'Link ungültig', 'Der Link ist abgelaufen oder beschädigt.');
+  const owner = await UserController.getUser(p.u);
+  const info = (owner && historyStore.find(owner.userId, p.t)) || {};
+  const name = weeklyMail.esc(info.name || 'diesen Song');
+  const artists = weeklyMail.esc((info.artists || []).map((a) => a.name).join(', '));
+  return mailPage(
+    res,
+    200,
+    p.r === 1 ? '👍 Gefällt dir?' : '👎 Gefällt dir nicht?',
+    `<b>${name}</b>${artists ? `<br>${artists}` : ''}`,
+    `<form method="post" action="mail/rate"><input type="hidden" name="t" value="${weeklyMail.esc(req.query.t)}">
+<button style="font-size:18px;padding:10px 24px">${p.r === 1 ? 'Ja, mehr davon' : 'Ja, weniger davon'}</button></form>`
+  );
+});
+
+router.post('/mail/rate', async (req, res) => {
+  const p = verifyRatingToken(req.body && req.body.t);
+  if (!p) return mailPage(res, 400, 'Link ungültig', 'Der Link ist abgelaufen oder beschädigt.');
+  try {
+    const user = await UserController.getUser(p.u);
+    if (!user) return mailPage(res, 404, 'Nutzer nicht gefunden', '');
+    const info = historyStore.find(user.userId, p.t);
+    if (!info) return mailPage(res, 404, 'Song nicht gefunden', 'Er ist nicht mehr im Verlauf.');
+    await UserController.rateTrack(p.u, { id: p.t, name: info.name, artists: info.artists }, p.r);
+    return mailPage(res, 200, p.r === 1 ? '👍 Gemerkt' : '👎 Gemerkt', 'Danke, das fließt in die nächsten Vorschläge ein.');
+  } catch (e) {
+    logger.error({ event: 'mail_rate_failed', err: e.message }, 'Mail rating failed');
+    return mailPage(res, 500, 'Fehler', 'Das hat leider nicht geklappt.');
+  }
+});
 
 router.post(
   '/rateTrack',

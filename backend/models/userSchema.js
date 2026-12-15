@@ -22,6 +22,17 @@ const defaults = () => ({
     blockAudiobookPatterns: true,
     // 0 = no limit
     maxDurationMinutes: 0,
+    // Only keep songs in these languages (ISO 639-1 codes). Detection is best
+    // effort, see helpers/language.js.
+    language: {
+      enabled: false,
+      allowed: [],
+      // what to do with songs whose language could not be found out
+      unknown: 'keep',
+      useLyrics: true,
+      useMusicBrainz: true,
+      maxLookups: 40,
+    },
     ai: {
       useDeezer: false,
       heuristics: false,
@@ -54,6 +65,8 @@ const defaults = () => ({
   ratings: {},
   // "more like this" playlist: { playlistId, seed, builtAt, count }
   bonus: { playlistId: null },
+  // weekly mail with the week's discoveries: { enabled, address, day (0 = Sunday), lastSentAt }
+  mail: { enabled: false, address: '', day: 0, lastSentAt: null },
   taste: emptyTaste(),
   archive: { playlistId: null, lastArchivedAt: null, lastCount: 0 },
   // [{ id, name, playlistId, playlistOptions, recentTracks, recentlyBlocked, lastRun }]
@@ -64,5 +77,5 @@ module.exports = makeModel({
   table: 'users',
   keyField: 'userId',
   defaults,
-  dateFields: ['lastUpdated', 'flaggedAt'],
+  dateFields: ['lastUpdated', 'flaggedAt', 'lastSentAt'],
 });

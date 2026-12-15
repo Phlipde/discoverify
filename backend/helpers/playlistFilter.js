@@ -10,6 +10,7 @@ const {
   countRecentReleases,
   isHeuristicSuspicious,
 } = require('./aiDetector');
+const { resolveLanguages } = require('./language');
 const logger = require('./logger');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -72,7 +73,8 @@ async function filterTracks(user, tracks, accessToken) {
 
   const needGenres =
     (filters.blockedGenres && filters.blockedGenres.length > 0) ||
-    ai.heuristics;
+    ai.heuristics ||
+    (filters.language && filters.language.enabled);
   const cache = await loadCache([...artists.keys()]);
   const dirty = new Set();
 
@@ -152,10 +154,15 @@ async function filterTracks(user, tracks, accessToken) {
     [...cache.values()].map((d) => [d.artistId, d.genres || []])
   );
 
+  let languages = null;
+  if (filters.language && filters.language.enabled && (filters.language.allowed || []).length) {
+    languages = await resolveLanguages(tracks, artistGenres, filters.language);
+  }
+
   const kept = [];
   const blocked = [];
   for (const t of tracks) {
-    const verdict = checkTrack(t, filters, { artistGenres, aiArtistIds });
+    const verdict = checkTrack(t, filters, { artistGenres, aiArtistIds, languages });
     if (verdict.blocked) blocked.push({ track: trackSummary(t), reason: verdict.reason });
     else kept.push(t);
   }
