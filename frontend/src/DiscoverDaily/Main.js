@@ -44,6 +44,14 @@ class DiscoverDaily extends Component {
     }
   }
 
+  // Whatever path signed the user in, load the extras once a user is known.
+  componentDidUpdate(prevProps, prevState) {
+    if (!prevState.user && this.state.user && this.state.user.userId) {
+      this.loadOwnCovers(this.state.user);
+      this.loadPlaylist(this.state.user);
+    }
+  }
+
   async getUserState() {
     const user = sessionStorage.getItem('discoverDaily_user');
     const spotifyUserFromStorage = sessionStorage.getItem(
@@ -91,7 +99,6 @@ class DiscoverDaily extends Component {
           const { now } = getUser;
           sessionStorage.setItem('discoverDaily_isAdmin', String(!!getUser.isAdmin));
           if (usr) this.setState({ user: usr, now, isAdmin: !!getUser.isAdmin });
-          if (usr) this.loadOwnCovers(usr);
           
 
           this.setState({ loading: false });
@@ -218,6 +225,104 @@ class DiscoverDaily extends Component {
     }
   }
 
+  // The status card names the real target playlist, and only once Spotify
+  // has confirmed it exists.
+  async loadPlaylist(usr) {
+    try {
+      const res = await DiscoverDailyHelper.getOwnPlaylists(usr.userId, usr.refreshToken);
+      const pl = (res.playlists || []).find((p) => p.id === res.playlistId);
+      const auto = !pl && !this.autoCreated;
+      this.setState({ playlist: { id: res.playlistId, found: !!pl, ...(pl || {}) }, creating: auto || this.state.creating });
+      // No playlist, or it was deleted: create it right away (once per visit).
+      if (auto) {
+        this.autoCreated = true;
+        this.createPlaylistNow();
+      }
+    } catch (e) {
+      this.setState({ playlist: { error: true } });
+    }
+  }
+
+  async createPlaylistNow() {
+    const usr = this.state.user;
+    this.setState({ creating: true, createError: '' });
+    try {
+      await DiscoverDailyHelper.updateNow(usr.userId, usr.refreshToken);
+      await this.loadPlaylist(usr);
+    } catch (e) {
+      this.setState({ createError: e.message });
+    }
+    this.setState({ creating: false });
+  }
+
+  statusCard(ago) {
+    const pl = this.state.playlist;
+    if (!pl) {
+      return (
+        <div role="status" aria-label="Loading playlist" className="dd-status">
+          <SkeletonLine width="55%" height={18} />
+          <SkeletonLine width="90%" />
+          <SkeletonLine width="60%" />
+        </div>
+      );
+    }
+    if (pl.error) {
+      return (
+        <div className="dd-status">
+          <p className="dd-status-title">Playlist status unavailable</p>
+          <p className="dd-muted">Spotify did not answer. Last update {ago}.</p>
+        </div>
+      );
+    }
+    if (!pl.found && this.state.creating) {
+      return (
+        <div role="status" className="dd-status">
+          <p className="dd-status-title">
+            <span className="dd-pulse" /> Creating your playlist…
+          </p>
+          <p className="dd-muted">
+            {pl.id ? 'The old playlist is gone, so a new one is made and filled.' : 'It is made and filled with today’s songs.'}
+            {' '}This takes up to a minute.
+          </p>
+          <SkeletonLine width="70%" />
+        </div>
+      );
+    }
+    if (!pl.found) {
+      return (
+        <div className="dd-status">
+          <p className="dd-status-title">Could not create your playlist</p>
+          <p className="dd-muted">Try again, or pick one of your playlists instead.</p>
+          <div className="dd-landing-actions" style={{ marginTop: 12 }}>
+            <button type="button" className="dd-btn primary sm" disabled={this.state.creating} onClick={() => this.createPlaylistNow()}>
+              {this.state.creating ? 'Creating…' : 'Try again'}
+            </button>
+            <Link className="dd-btn secondary sm" to="/filters">Pick a playlist</Link>
+          </div>
+          {this.state.createError ? <p className="dd-error-text">{this.state.createError}</p> : null}
+        </div>
+      );
+    }
+    const cover = pl.thumb || pl.image;
+    return (
+      <div className="dd-status dd-status-pl">
+        {cover ? <img className="dd-cover lg" src={cover} alt="" width="72" height="72" /> : null}
+        <div>
+          <p className="dd-status-title">
+            <span className="dd-dot" /> Your playlist is active
+          </p>
+          <p className="dd-muted">
+            <a href={`https://open.spotify.com/playlist/${pl.id}`} target="_blank" rel="noopener noreferrer">
+              {pl.name}
+            </a>
+            {pl.trackCount ? ` · ${pl.trackCount} songs` : ''}
+            {` · updated ${ago}`}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   render() {
 
     let content;
@@ -241,15 +346,7 @@ class DiscoverDaily extends Component {
         : `${n} ${n === 1 ? unit[0] : unit[1]} ago`;
       content = (
         <>
-          <div className="dd-status">
-            <p className="dd-status-title">
-              <span className="dd-dot" /> Your playlist is active
-            </p>
-            <p className="dd-muted">
-              Last updated {ago}. New songs arrive every 24 hours in the
-              Spotify playlist “Discover Daily”.
-            </p>
-          </div>
+          {this.statusCard(ago)}
           <div className="dd-landing-actions">
             <Link className="dd-btn primary" to="/filters">Filters &amp; Playlist</Link>
             <Link className="dd-btn secondary" to="/options">Sound</Link>

@@ -121,18 +121,73 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
     }
 }
 
-// Fade on the right edge hints that the nav scrolls on phones.
+// Phones: top bar keeps only the brand, a tab bar sits at the bottom.
+.dd-tabbar, .dd-sheet-backdrop { display: none; }
 @media (max-width: 760px) {
-    .dd-nav::after {
-        content: '';
-        position: absolute;
+    .dd-nav .dd-nav-link { display: none; }
+    .dd-shell { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+    .dd-tabbar {
+        position: fixed;
+        left: 0;
         right: 0;
-        top: 0;
-        bottom: 1px;
-        width: 32px;
-        pointer-events: none;
-        background: linear-gradient(to right, rgba(18, 18, 18, 0), rgba(18, 18, 18, 0.95));
+        bottom: 0;
+        z-index: 40;
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        padding-bottom: env(safe-area-inset-bottom);
+        background: rgba(18, 18, 18, 0.96);
+        backdrop-filter: blur(8px);
+        border-top: 1px solid var(--dd-border);
     }
+    .dd-tab-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: 56px;
+        padding: 6px 0;
+        background: none;
+        border: 0;
+        color: var(--dd-muted) !important;
+        text-decoration: none !important;
+        font: inherit;
+        font-size: 0.72rem;
+        font-weight: 600;
+        cursor: pointer;
+        &.active { color: var(--dd-text) !important; }
+        &.active svg { color: var(--dd-accent); }
+    }
+    .dd-sheet-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 35;
+        background: rgba(0, 0, 0, .5);
+    }
+    .dd-sheet {
+        position: absolute;
+        left: var(--dd-s3);
+        right: var(--dd-s3);
+        bottom: calc(68px + env(safe-area-inset-bottom));
+        padding: var(--dd-s2);
+        border-radius: var(--dd-r-card);
+        background: var(--dd-surface-2);
+        border: 1px solid var(--dd-border);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+    }
+    .dd-sheet-link {
+        display: flex;
+        align-items: center;
+        min-height: 48px;
+        padding: 0 var(--dd-s4);
+        border-radius: var(--dd-r-control);
+        color: var(--dd-text) !important;
+        text-decoration: none !important;
+        font-weight: 600;
+        &.active { background: var(--dd-surface-3); box-shadow: inset 3px 0 0 var(--dd-accent); }
+    }
+    .dd-toast { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
 }
 
 .dd-container {
@@ -707,19 +762,27 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 
 // Landing (logged out / login): strips fill the right half
 .dd-landing .dd-strips {
-    flex: 0 0 auto;
-    .dd-strip { flex: 0 0 clamp(104px, 10vw, 140px); }
+    // Fixed strip widths: Safari sizes an auto-width flex item from the
+    // covers' natural size (300px+) and then squeezes the text column.
+    --strip-w: 136px;
+    flex: none;
+    .dd-strip { flex: none; width: var(--strip-w); }
     height: 100vh;
     position: sticky;
     top: 0;
     padding: 0 var(--dd-s4) 0 0;
 }
+@media (max-width: 1280px) { .dd-landing .dd-strips { --strip-w: 116px; } }
+@media (max-width: 960px) { .dd-landing .dd-strips { --strip-w: 100px; } }
+.dd-landing-text { min-width: 300px; }
+.dd-strip-tile img { max-width: 100%; }
 @media (max-width: 760px) {
+    .dd-landing-text { min-width: 0; }
     // on phones the strips become a short band above the text
     .dd-landing { flex-direction: column-reverse; }
     .dd-landing .dd-strips { height: 38vh; position: static; flex: none; padding: 0 var(--dd-s3); }
     .dd-landing .dd-strips .dd-strip-2 { display: block; }
-    .dd-landing .dd-strips .dd-strip { flex: 1 1 0; }
+    .dd-landing .dd-strips .dd-strip { flex: 1 1 0; width: auto; min-width: 0; }
 }
 
 // A low band of strips used as a page backdrop (e.g. Home with own covers)
@@ -859,3 +922,18 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
     figcaption { margin-top: var(--dd-s1); font-size: var(--dd-fs-sm); }
     figcaption strong { color: var(--dd-text); }
 }
+
+@media (max-width: 760px) {
+    .dd-savebar { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+
+// Status card with the playlist cover
+.dd-status-pl { display: flex; align-items: center; gap: var(--dd-s4); }
+.dd-status-pl .dd-cover { flex: none; width: 72px; height: 72px; }
+.dd-status a { color: var(--dd-text); font-weight: 600; }
+.dd-error-text { color: var(--dd-danger); font-size: var(--dd-fs-sm); margin-top: var(--dd-s2); }
+
+// A bit larger overall: every rem-based size follows the root font size.
+html { font-size: 106.25%; }               // 17px
+@media (min-width: 1100px) { html { font-size: 112.5%; } }  // 18px
+.dd-status .dd-muted { font-size: var(--dd-fs-md); }
