@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
+import ServerSettings from './ServerSettings';
 
 import './discoverDaily.scss';
 
@@ -208,10 +209,12 @@ export default function DiscoverDailyAdmin() {
           </div>
         </div>
 
+        <ServerSettings me={me} onMessage={setMessage} onError={setError} />
+
         <div style={box}>
           <h4>Alerts</h4>
           <p style={small}>
-            Active channels: {data.notifyChannels.length ? data.notifyChannels.join(', ') : 'none (set NTFY_URL, Telegram or WEBHOOK_URL in the container)'}
+            Active channels: {data.notifyChannels.length ? data.notifyChannels.join(', ') : 'none (set ntfy, Telegram or webhook in the server settings below or in the container)'}
           </p>
           <button style={smallBtn} disabled={!!busy} onClick={testNotify}>
             {busy === 'notify' ? 'Sending…' : 'Send test alert'}

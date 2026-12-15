@@ -4,12 +4,13 @@
 //   WEBHOOK_URL         receives JSON { title, message }
 const fetch = require('node-fetch');
 const logger = require('./logger');
+const settings = require('./settings');
 
 function channels() {
   const list = [];
-  if (process.env.NTFY_URL) list.push('ntfy');
-  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) list.push('telegram');
-  if (process.env.WEBHOOK_URL) list.push('webhook');
+  if (settings.get('NTFY_URL')) list.push('ntfy');
+  if (settings.get('TELEGRAM_BOT_TOKEN') && settings.get('TELEGRAM_CHAT_ID')) list.push('telegram');
+  if (settings.get('WEBHOOK_URL')) list.push('webhook');
   return list;
 }
 
@@ -26,10 +27,10 @@ async function send(name, fn) {
 
 async function notify(title, message) {
   const jobs = [];
-  if (process.env.NTFY_URL) {
+  if (settings.get('NTFY_URL')) {
     jobs.push(
       send('ntfy', () =>
-        fetch(process.env.NTFY_URL, {
+        fetch(settings.get('NTFY_URL'), {
           method: 'POST',
           // ntfy reads RFC 2047 encoded headers, so umlauts survive
           headers: { Title: `=?UTF-8?B?${Buffer.from(title).toString('base64')}?=`, Tags: 'musical_note' },
@@ -39,14 +40,14 @@ async function notify(title, message) {
       )
     );
   }
-  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+  if (settings.get('TELEGRAM_BOT_TOKEN') && settings.get('TELEGRAM_CHAT_ID')) {
     jobs.push(
       send('telegram', () =>
-        fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        fetch(`https://api.telegram.org/bot${settings.get('TELEGRAM_BOT_TOKEN')}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            chat_id: process.env.TELEGRAM_CHAT_ID,
+            chat_id: settings.get('TELEGRAM_CHAT_ID'),
             text: `${title}\n${message}`,
           }),
           timeout: 10000,
@@ -54,10 +55,10 @@ async function notify(title, message) {
       )
     );
   }
-  if (process.env.WEBHOOK_URL) {
+  if (settings.get('WEBHOOK_URL')) {
     jobs.push(
       send('webhook', () =>
-        fetch(process.env.WEBHOOK_URL, {
+        fetch(settings.get('WEBHOOK_URL'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ title, message }),

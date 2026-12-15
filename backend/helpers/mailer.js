@@ -1,20 +1,24 @@
-// SMTP sending for the weekly mail. Configured only through env variables.
+// SMTP sending for the weekly mail. Configured on /admin or through env variables.
 const nodemailer = require('nodemailer');
+const settings = require('./settings');
 
 function configured() {
-  return !!(process.env.SMTP_HOST && (process.env.MAIL_FROM || process.env.SMTP_USER));
+  return !!(settings.get('SMTP_HOST') && (settings.get('MAIL_FROM') || settings.get('SMTP_USER')));
 }
 
 let transport = null;
+settings.events.on('change', () => {
+  transport = null; // pick up new SMTP settings
+});
 function getTransport() {
   if (!transport) {
-    const port = Number(process.env.SMTP_PORT) || 587;
+    const port = Number(settings.get('SMTP_PORT')) || 587;
     transport = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
+      host: settings.get('SMTP_HOST'),
       port,
-      secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465,
-      auth: process.env.SMTP_USER
-        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS || '' }
+      secure: settings.get('SMTP_SECURE') ? settings.get('SMTP_SECURE') === 'true' : port === 465,
+      auth: settings.get('SMTP_USER')
+        ? { user: settings.get('SMTP_USER'), pass: settings.get('SMTP_PASS') || '' }
         : undefined,
     });
   }
@@ -24,7 +28,7 @@ function getTransport() {
 async function sendMail({ to, subject, html, text }) {
   if (!configured()) throw new Error('SMTP is not configured (SMTP_HOST, MAIL_FROM)');
   return getTransport().sendMail({
-    from: process.env.MAIL_FROM || process.env.SMTP_USER,
+    from: settings.get('MAIL_FROM') || settings.get('SMTP_USER'),
     to,
     subject,
     html,

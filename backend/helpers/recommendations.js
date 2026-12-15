@@ -10,6 +10,7 @@
 // filters see album names, artist ids and ISRCs.
 const fetch = require('node-fetch');
 const logger = require('./logger');
+const settings = require('./settings');
 const { fromSimilarSources } = require('./similarSources');
 
 const RECCOBEATS_URL = 'https://api.reccobeats.com/v1/track/recommendation';
@@ -174,7 +175,7 @@ async function searchTrack(name, artist, accessToken) {
 
 /** @returns {Promise<string[]>} Spotify track ids */
 async function fromLastFm(seedTracks, accessToken, want) {
-  const key = process.env.LASTFM_API_KEY;
+  const key = settings.get('LASTFM_API_KEY');
   if (!key || !seedTracks.length) return [];
   const hits = [];
   try {
@@ -264,7 +265,7 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
     ids.forEach((id) => extra.explain.set(id, { source: 'reccobeats' }));
   }
 
-  if (ids.length < MIN_CANDIDATES && process.env.LASTFM_API_KEY) {
+  if (ids.length < MIN_CANDIDATES && settings.get('LASTFM_API_KEY')) {
     const seedInfo = (await loadTracks(seedTracks, accessToken)).map((t) => ({
       name: t.name,
       artist: t.artists && t.artists[0] && t.artists[0].name,

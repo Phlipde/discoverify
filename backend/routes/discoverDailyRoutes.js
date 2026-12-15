@@ -13,6 +13,7 @@ const { verifyRatingToken } = require('../helpers/ratingToken');
 const historyStore = require('../helpers/historyStore');
 const { testListenbrainz, lbConfig } = require('../helpers/similarSources');
 const jobs = require('../helpers/jobs');
+const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 
 const router = express.Router();
@@ -35,7 +36,7 @@ async function validate(userId, accessToken) {
 // Optional: comma-separated Spotify user ids that may sign up. Empty = anyone
 // who can log in to your Spotify app.
 function isAllowedUser(userId) {
-  const allowed = (process.env.ALLOWED_SPOTIFY_USERS || '')
+  const allowed = settings.get('ALLOWED_SPOTIFY_USERS')
     .split(',')
     .map((x) => x.trim())
     .filter(Boolean);
@@ -756,6 +757,19 @@ async function adminUsers() {
 }
 
 router.post('/admin/users', adminRoute(adminUsers));
+
+router.post(
+  '/admin/settings',
+  adminRoute(async () => ({ settings: settings.describe() }))
+);
+
+router.post(
+  '/admin/saveSettings',
+  adminRoute(async (body) => {
+    settings.update(body.values);
+    return { settings: settings.describe() };
+  })
+);
 
 router.post(
   '/admin/update',
