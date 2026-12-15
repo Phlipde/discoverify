@@ -1,11 +1,7 @@
-/* eslint-disable react/button-has-type */
 /* eslint-disable react/prop-types */
 import React, { useState } from 'react';
-import Slider from '@material-ui/core/Slider';
 import PlaylistPicker from './PlaylistPicker';
-import SliderInfo from './SliderInfo';
-
-const small = { color: '#b3b3b3', fontSize: 13 };
+import { Button, Check, Help, RangeField } from './ui';
 
 // Where the recommendations start from, and how new the artists should be.
 export default function SourcingEditor({ source, discovery, playlists, busy, onSave }) {
@@ -18,31 +14,28 @@ export default function SourcingEditor({ source, discovery, playlists, busy, onS
     (type === 'playlist' && playlistId !== ((source && source.playlistId) || null)) ||
     disc !== discovery;
   const valid = type === 'top' || !!playlistId;
-  const band = disc <= 33 ? 'Familiar' : disc >= 67 ? 'New artists only' : 'Mixed';
 
   return (
-    <div style={{ textAlign: 'left' }}>
-      <strong>Based on</strong>
-      <label style={{ display: 'block', marginTop: 4 }}>
-        <input
-          type="radio"
-          checked={type === 'top'}
-          onChange={() => setType('top')}
-        />{' '}
-        Your top tracks and artists{' '}
-        <span style={small}>(which time ranges: Playlist options → Recommendation Seeds)</span>
-      </label>
-      <label style={{ display: 'block' }}>
-        <input
-          type="radio"
-          checked={type === 'playlist'}
-          onChange={() => setType('playlist')}
-        />{' '}
-        A playlist of yours{' '}
-        <span style={small}>(5 random songs from it each day)</span>
-      </label>
+    <div>
+      <div className="dd-subhead">Based on</div>
+      <Check
+        type="radio"
+        name="seedsource"
+        checked={type === 'top'}
+        onChange={() => setType('top')}
+        title="Your top tracks and artists"
+        desc="The time ranges are set on the Sound page."
+      />
+      <Check
+        type="radio"
+        name="seedsource"
+        checked={type === 'playlist'}
+        onChange={() => setType('playlist')}
+        title="A playlist of yours"
+        desc="5 random songs from it each day."
+      />
       {type === 'playlist' ? (
-        <div style={{ margin: '6px 0 10px 22px' }}>
+        <div style={{ margin: '4px 0 12px 34px' }}>
           <PlaylistPicker
             playlists={playlists}
             value={playlistId}
@@ -54,27 +47,14 @@ export default function SourcingEditor({ source, discovery, playlists, busy, onS
         </div>
       ) : null}
 
-      <div style={{ marginTop: 10 }}>
-        <strong>Discovery: {band}</strong>
-        <SliderInfo name="discovery" part="what" />
-        <Slider
-          value={disc}
-          min={0}
-          max={100}
-          valueLabelDisplay="auto"
-          onChange={(e, v) => setDisc(v)}
-          style={{ color: '#1db954' }}
-        />
-        <SliderInfo name="discovery" part="ends" />
-        <div style={small}>
-          0 to 33: artists you know first. 34 to 66: no preference. 67 to
-          100: artists you know are left out (they only fill up if fewer
-          than 10 new-artist songs are found).
-        </div>
-      </div>
-      <button
-        className="btn btn-primary spotify-button"
-        style={{ marginTop: 8 }}
+      <RangeField name="discovery" value={disc} before={discovery} onChange={setDisc} />
+      <Help>
+        0 to 33: artists you know first. 34 to 66: no preference. 67 to 100:
+        artists you know are left out (they only fill up if fewer than 10
+        new-artist songs are found).
+      </Help>
+      <Button
+        variant="primary"
         disabled={busy || !changed || !valid}
         onClick={() =>
           onSave({
@@ -84,7 +64,7 @@ export default function SourcingEditor({ source, discovery, playlists, busy, onS
         }
       >
         Save
-      </button>
+      </Button>
     </div>
   );
 }

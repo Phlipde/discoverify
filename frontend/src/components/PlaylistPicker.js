@@ -11,10 +11,11 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: 12,
-    background: '#282828',
-    border: '1px solid #3e3e3e',
+    background: 'var(--dd-surface-2)',
+    border: '1px solid var(--dd-border-strong)',
     borderRadius: 8,
     padding: 8,
+    fontFamily: 'inherit',
     color: '#fff',
     cursor: 'pointer',
     textAlign: 'left',
@@ -29,8 +30,8 @@ const styles = {
     right: 0,
     maxHeight: 420,
     overflowY: 'auto',
-    background: '#202020',
-    border: '1px solid #3e3e3e',
+    background: 'var(--dd-surface-2)',
+    border: '1px solid var(--dd-border-strong)',
     borderRadius: 8,
     boxShadow: '0 12px 32px rgba(0,0,0,.6)',
   },
@@ -47,14 +48,15 @@ const styles = {
     cursor: 'pointer',
     fontSize: 15,
     lineHeight: 1.3,
+    fontFamily: 'inherit',
   },
   cover: {
     width: 56,
     height: 56,
     flex: '0 0 56px',
     borderRadius: 4,
-    objectFit: 'cover',
-    background: '#333',
+    objectFit: 'contain',
+    background: 'var(--dd-surface-3)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -62,9 +64,9 @@ const styles = {
     color: '#b3b3b3',
   },
   name: { fontWeight: 600, fontSize: 15, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  meta: { color: '#b3b3b3', fontSize: 12 },
+  meta: { color: 'var(--dd-muted)', fontSize: 12 },
   desc: {
-    color: '#8a8a8a',
+    color: 'var(--dd-muted)',
     fontSize: 12,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -76,7 +78,7 @@ const styles = {
     borderRadius: 10,
     padding: '0 6px',
     marginLeft: 6,
-    background: '#3e3e3e',
+    background: 'var(--dd-surface-3)',
     color: '#ddd',
   },
 };
@@ -203,10 +205,11 @@ export default function PlaylistPicker({
                 width: 'calc(100% - 16px)',
                 margin: 8,
                 padding: 6,
-                background: '#121212',
+                background: 'var(--dd-bg)',
                 color: '#fff',
-                border: '1px solid #3e3e3e',
-                borderRadius: 4,
+                border: '1px solid var(--dd-border-strong)',
+                borderRadius: 8,
+                minHeight: 40,
               }}
             />
           ) : null}
@@ -215,7 +218,7 @@ export default function PlaylistPicker({
             type="button"
             role="option"
             aria-selected={!value}
-            style={{ ...styles.item, background: !value ? '#2a2a2a' : 'none' }}
+            style={{ ...styles.item, background: !value ? 'var(--dd-surface-3)' : 'none' }}
             onClick={() => pick(NEW)}
           >
             <Row p={null} newLabel={newLabel} />
@@ -233,7 +236,7 @@ export default function PlaylistPicker({
                 title={taken ? `Already used: ${taken}` : p.name}
                 style={{
                   ...styles.item,
-                  background: p.id === value ? '#2a2a2a' : 'none',
+                  background: p.id === value ? 'var(--dd-surface-3)' : 'none',
                   opacity: taken ? 0.45 : 1,
                   cursor: taken ? 'not-allowed' : 'pointer',
                 }}
@@ -249,7 +252,7 @@ export default function PlaylistPicker({
         </div>
       ) : null}
       {allowNew && value && selected && selected.trackCount > 0 ? (
-        <div style={{ color: appends ? '#b3b3b3' : '#e0a800', fontSize: 12, marginTop: 6 }}>
+        <div style={{ color: appends ? 'var(--dd-muted)' : 'var(--dd-warn)', fontSize: 13, marginTop: 8 }}>
           {appends
             ? `New songs are added to “${selected.name}”; its ${selected.trackCount} songs stay.`
             : `Heads up: the ${selected.trackCount} songs in “${selected.name}” are replaced on every update.`}

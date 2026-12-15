@@ -1,90 +1,37 @@
-/* eslint-disable react/button-has-type */
 import React, { useEffect } from 'react';
-import Row from 'react-bootstrap/Row';
-import Col from 'react-bootstrap/Col';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import { images } from './images';
-import github from '../images/githubLight.png';
+import CoverStrips from '../components/CoverStrips';
 
 import './discoverDaily.scss';
 
 const DiscoverDailyLogin = () => {
   const sendLoginRedirect = () => {
-    window.location = SpotifyHelper.getOAuthCodeUrl(
-      getRedirectUri()
-    );
+    window.location = SpotifyHelper.getOAuthCodeUrl(getRedirectUri());
   };
 
-  // AUTO-REDIRECT: Trigger Spotify login immediately on mount
+  // Trigger Spotify login immediately on mount.
   useEffect(() => {
     sendLoginRedirect();
   }, []);
 
   return (
-    <div className="DiscoverDailyMain">
-      <Row style={{ width: '100%', margin: '0' }}>
-        <Col style={{ width: '100%', margin: '0' }}>
-          <Col className="discoverDailyLeftColumn">
-            <Row style={{ width: '90%', marginLeft: '4%' }}>
-              <h1 style={{ margin: '0' }}>Discover Weekly...</h1>
-              <h1 style={{ margin: '0 0 3% 0' }}>But Daily</h1>
-              <h3>
-                Redirecting to Spotify to verify your account connection...
-              </h3>
-              <button
-                className="btn btn-primary spotify-button"
-                onClick={sendLoginRedirect}
-              >
-                Login with Spotify
-              </button>
-            </Row>
-          </Col>
-          <Col className="discoverDailyRightColumn">
-            {[0, 4, 8, 12].map((x, index) => (
-              <Row className={`imageRow imageRow${index}`} key={`row${index}`}>
-                <Col className={`imageCol imageCol${0}`} key={`col${x}`}>
-                  <img
-                    src={images[Math.floor(Math.random() * images.length)]}
-                    alt="albumImage"
-                  />
-                </Col>
-                <Col className={`imageCol imageCol${1}`} key={`col${x + 1}`}>
-                  <img
-                    src={images[Math.floor(Math.random() * images.length)]}
-                    alt="albumImage"
-                  />
-                </Col>
-                <Col className={`imageCol imageCol${2}`} key={`col${x + 2}`}>
-                  <img
-                    src={images[Math.floor(Math.random() * images.length)]}
-                    alt="albumImage"
-                  />
-                </Col>
-                <Col className={`imageCol imageCol${3}`} key={`col${x + 3}`}>
-                  <img
-                    src={images[Math.floor(Math.random() * images.length)]}
-                    alt="albumImage"
-                  />
-                </Col>
-              </Row>
-            ))}
-          </Col>
-        </Col>
-      </Row>
-      <Row style={{ position: 'absolute', left: '15px', bottom: '0' }}>
-        <a
-          href="https://github.com/ethanzohar/discoverify"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img
-            src={github}
-            alt="github"
-            width="5%"
-            style={{ margin: '10px' }}
-          />
-        </a>
-      </Row>
+    <div className="dd-landing">
+      <div className="dd-landing-text">
+        <h1>
+          Discover Weekly…
+          <span>but daily.</span>
+        </h1>
+        <p className="dd-landing-sub" role="status">
+          Taking you to Spotify to connect your account…
+        </p>
+        <div className="dd-landing-actions">
+          <button type="button" className="dd-btn primary lg" onClick={sendLoginRedirect}>
+            Log in with Spotify
+          </button>
+        </div>
+      </div>
+      <CoverStrips images={images} perColumn={8} />
     </div>
   );
 };

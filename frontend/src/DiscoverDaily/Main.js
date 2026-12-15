@@ -2,13 +2,12 @@
 /* eslint-disable camelcase */
 /* eslint-disable react/destructuring-assignment */
 import React, { Component } from 'react';
-import Row from 'react-bootstrap/Row';
-import Col from 'react-bootstrap/Col';
-import CircularProgress from '@material-ui/core/CircularProgress';
+import { Link } from 'react-router-dom';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { images } from './images';
-import github from '../images/githubLight.png';
+import CoverStrips from '../components/CoverStrips';
+import { SkeletonLine } from '../components/ui';
 
 import './discoverDaily.scss';
 
@@ -20,17 +19,9 @@ class DiscoverDaily extends Component {
       user: null,
       spotifyUser: null,
       loading: true,
-      imageIndexes: new Set(),
       submitting: false,
       now: null,
     };
-
-    while (this.state.imageIndexes.size < 16) {
-      const randomNum = Math.floor(Math.random() * images.length);
-      if (!this.state.imageIndexes.has(randomNum)) {
-        this.state.imageIndexes.add(randomNum);
-      }
-    }
 
     this.unsubscribeUser = this.unsubscribeUser.bind(this);
     this.sendToLogin = this.sendToLogin.bind(this);
@@ -71,6 +62,7 @@ class DiscoverDaily extends Component {
       this.setState({
         user: JSON.parse(user),
         spotifyUser: JSON.parse(spotifyUserFromStorage),
+        isAdmin: sessionStorage.getItem('discoverDaily_isAdmin') === 'true',
         now,
         loading: false,
       });
@@ -97,7 +89,10 @@ class DiscoverDaily extends Component {
           const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id, accessToken);
           const usr = getUser.user;
           const { now } = getUser;
+          sessionStorage.setItem('discoverDaily_isAdmin', String(!!getUser.isAdmin));
           if (usr) this.setState({ user: usr, now, isAdmin: !!getUser.isAdmin });
+          if (usr) this.loadOwnCovers(usr);
+          
 
           this.setState({ loading: false });
 
@@ -135,6 +130,7 @@ class DiscoverDaily extends Component {
       const getUser = await DiscoverDailyHelper.getUser(spotifyUser.id, access_token);
       const usr = getUser.user;
       const { now } = getUser;
+      sessionStorage.setItem('discoverDaily_isAdmin', String(!!getUser.isAdmin));
       this.setState({
         user: usr,
         now,
@@ -185,11 +181,6 @@ class DiscoverDaily extends Component {
     this.setState({ lastUpdated: Math.round(timeDif), timeRange });
   }
 
-  // eslint-disable-next-line class-methods-use-this
-  sendToOptions() {
-    window.location = `${window.location.origin}/options`;
-  }
-
   async unsubscribeUser() {
     this.setState({ submitting: true });
     try {
@@ -213,142 +204,108 @@ class DiscoverDaily extends Component {
     this.setState({ submitting: false });
   }
 
+
+  // Once signed in, the strips show covers from the user's own recent
+  // playlists. Runs in the background; the generic covers stay until then.
+  async loadOwnCovers(usr) {
+    try {
+      const res = await DiscoverDailyHelper.getFilters(usr.userId, usr.refreshToken);
+      const lists = [res.recentTracks || []].concat((res.extraPlaylists || []).map((e) => e.recentTracks || []));
+      const own = Array.from(new Set(lists.flat().map((t) => t && t.image).filter(Boolean)));
+      if (own.length >= 12) this.setState({ ownCovers: own });
+    } catch (e) {
+      // keep the generic covers
+    }
+  }
+
   render() {
-    let leftColumnRow;
+
+    let content;
     if (this.state.loading) {
-      leftColumnRow = (
-        <Row style={{ width: '90%', marginLeft: '4%' }}>
-          <div style={{ width: 'max-content', margin: '0 auto' }}>
-            <CircularProgress
-              className="loadingCircle"
-              style={{ width: '10vw', height: '10vw' }}
-            />
-          </div>
-        </Row>
+      content = (
+        <div role="status" aria-label="Loading" className="dd-status">
+          <SkeletonLine width="45%" height={16} />
+          <SkeletonLine width="90%" />
+          <SkeletonLine width="70%" />
+        </div>
       );
     } else if (this.state.user) {
-      leftColumnRow = (
-        <Row style={{ width: '90%', marginLeft: '4%' }}>
-          <h1 style={{ margin: '0' }}>Discover Weekly...</h1>
-          <h1 style={{ margin: '0 0 3% 0' }}>But Daily</h1>
-          <h3>{`Your playlist was last updated ${this.state.lastUpdated} ${
-            this.state.timeRange
-          }${this.state.lastUpdated > 1 ? 's' : ''} ago`}</h3>
-          <h3>
-            You can find your new playlist in Spotify under the title Discover
-            Daily
-          </h3>
-          <h3>We will update the songs in your playlist every 24 hours!</h3>
-          <button
-            className="btn btn-primary spotify-button"
-            onClick={this.sendToOptions}
-            style={{ marginBottom: '2%', marginRight: '2%' }}
-          >
-            Playlist Options
-          </button>
-          <button
-            className="btn btn-primary spotify-button"
-            onClick={() => {
-              window.location = `${window.location.origin}/filters`;
-            }}
-            style={{ marginBottom: '2%', marginRight: '2%' }}
-          >
-            Filters &amp; Playlist
-          </button>
-          {this.state.isAdmin ? (
+      const n = this.state.lastUpdated;
+      const unit = {
+        second: ['second', 'seconds'],
+        minute: ['minute', 'minutes'],
+        hour: ['hour', 'hours'],
+      }[this.state.timeRange || 'second'];
+      const ago = n < 5 && this.state.timeRange === 'second'
+        ? 'just now'
+        : `${n} ${n === 1 ? unit[0] : unit[1]} ago`;
+      content = (
+        <>
+          <div className="dd-status">
+            <p className="dd-status-title">
+              <span className="dd-dot" /> Your playlist is active
+            </p>
+            <p className="dd-muted">
+              Last updated {ago}. New songs arrive every 24 hours in the
+              Spotify playlist “Discover Daily”.
+            </p>
+          </div>
+          <div className="dd-landing-actions">
+            <Link className="dd-btn primary" to="/filters">Filters &amp; Playlist</Link>
+            <Link className="dd-btn secondary" to="/options">Sound</Link>
+            <Link className="dd-btn secondary" to="/preview">Preview</Link>
+            <Link className="dd-btn secondary" to="/stats">Stats</Link>
+            <Link className="dd-btn secondary" to="/skipped">Skipped</Link>
+            {this.state.isAdmin ? <Link className="dd-btn secondary" to="/admin">Admin</Link> : null}
+          </div>
+          <div className="dd-landing-actions" style={{ marginTop: 24 }}>
             <button
-              className="btn btn-primary spotify-button"
+              type="button"
+              className="dd-btn danger"
               onClick={() => {
-                window.location = `${window.location.origin}/admin`;
+                // eslint-disable-next-line no-alert
+                if (window.confirm('Unsubscribe? Your playlist will no longer be updated.')) {
+                  this.unsubscribeUser();
+                }
               }}
-              style={{ marginBottom: '2%', marginRight: '2%' }}
+              disabled={this.state.submitting}
             >
-              Admin
+              {this.state.submitting ? 'One moment…' : 'Unsubscribe'}
             </button>
-          ) : null}
-          <button
-            className="btn btn-primary spotify-button spotify-red"
-            onClick={this.unsubscribeUser}
-            disabled={this.state.submitting}
-            style={{ marginBottom: '2%', marginRight: '2%' }}
-          >
-            Unsubscribe
-          </button>
-          {this.state.submitting ? (
-            <CircularProgress
-              className="loadingCircle"
-              style={{ marginLeft: '2%', width: '4%', height: '4%' }}
-            />
-          ) : null}
-        </Row>
+          </div>
+        </>
       );
     } else {
-      leftColumnRow = (
-        <Row style={{ width: '90%', marginLeft: '4%' }}>
-          <h1 style={{ margin: '0' }}>Discover Weekly...</h1>
-          <h1 style={{ margin: '0 0 3% 0' }}>But Daily</h1>
-          <h3 style={{ marginBottom: '2%' }}>
-            Click the button below to get a daily playlist with 30 songs that
-            we've curated for you based on your listening history.
-          </h3>
-          <button
-            className="btn btn-primary spotify-button"
-            onClick={this.sendToSetup}
-            disabled={this.state.submitting}
-            style={{ marginBottom: '2%', marginTop: '0' }}
-          >
-            Get your daily playlist
-          </button>
-          {this.state.submitting ? (
-            <CircularProgress
-              className="loadingCircle"
-              style={{ marginLeft: '2%', width: '4%', height: '4%' }}
-            />
-          ) : null}
-        </Row>
+      content = (
+        <>
+          <p className="dd-landing-sub">
+            A playlist of 30 new songs every day, picked from your listening
+            history.
+          </p>
+          <div className="dd-landing-actions">
+            <button
+              type="button"
+              className="dd-btn primary lg"
+              onClick={this.sendToSetup}
+              disabled={this.state.submitting}
+            >
+              Get your daily playlist
+            </button>
+          </div>
+        </>
       );
     }
-    const imageIndexes = [...this.state.imageIndexes];
 
     return (
-      <div className="DiscoverDailyMain">
-        <Row style={{ width: '100%', margin: '0' }}>
-          <Col style={{ width: '100%', margin: '0' }}>
-            <Col className="discoverDailyLeftColumn">{leftColumnRow}</Col>
-            <Col className="discoverDailyRightColumn">
-              {[0, 4, 8, 12].map((x, index) => (
-                <Row key={index} className={`imageRow imageRow${index}`}>
-                  <Col className={`imageCol imageCol${0}`} key={`col${x}`}>
-                    <img src={images[imageIndexes[x]]} alt="albumImage" />
-                  </Col>
-                  <Col className={`imageCol imageCol${1}`} key={`col${x + 1}`}>
-                    <img src={images[imageIndexes[x + 1]]} alt="albumImage" />
-                  </Col>
-                  <Col className={`imageCol imageCol${2}`} key={`col${x + 2}`}>
-                    <img src={images[imageIndexes[x + 2]]} alt="albumImage" />
-                  </Col>
-                  <Col className={`imageCol imageCol${3}`} key={`col${x + 3}`}>
-                    <img src={images[imageIndexes[x + 3]]} alt="albumImage" />
-                  </Col>
-                </Row>
-              ))}
-            </Col>
-          </Col>
-        </Row>
-        <Row style={{ position: 'absolute', left: '15px', bottom: '0' }}>
-          <a
-            href="https://github.com/ethanzohar/discoverify"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <img
-              src={github}
-              alt="github"
-              width="5%"
-              style={{ margin: '10px' }}
-            />
-          </a>
-        </Row>
+      <div className="dd-landing">
+        <div className="dd-landing-text">
+          <h1>
+            Discover Weekly…
+            <span>but daily.</span>
+          </h1>
+          {content}
+        </div>
+        <CoverStrips images={this.state.ownCovers || images} perColumn={8} />
       </div>
     );
   }

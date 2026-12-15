@@ -1,35 +1,13 @@
-/* eslint-disable react/button-has-type */
 import React, { useEffect, useState } from 'react';
-import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import ServerSettings from './ServerSettings';
+import {
+  Button, Card, Help, Tag, fmtDate,
+} from '../components/ui';
+
+import Shell from './Shell';
 
 import './discoverDaily.scss';
-
-const box = {
-  background: '#181818',
-  borderRadius: 8,
-  padding: '16px 20px',
-  marginBottom: 16,
-  color: '#fff',
-  textAlign: 'left',
-};
-const small = { color: '#b3b3b3', fontSize: 13 };
-const cell = { padding: '8px 6px', borderBottom: '1px solid #2a2a2a', fontSize: 14, verticalAlign: 'top' };
-const smallBtn = {
-  background: '#1db954',
-  border: 'none',
-  borderRadius: 14,
-  color: '#fff',
-  padding: '3px 12px',
-  fontSize: 13,
-  marginRight: 6,
-  cursor: 'pointer',
-};
-
-function when(v) {
-  return v ? new Date(v).toLocaleString() : 'never';
-}
 
 export default function DiscoverDailyAdmin() {
   const [me, setMe] = useState(null);
@@ -112,115 +90,90 @@ export default function DiscoverDailyAdmin() {
   };
 
   if (!data) {
-    return (
-      <div className="DiscoverDailyMain" style={{ padding: 40, color: '#fff' }}>
-        {error || <CircularProgress />}
-      </div>
-    );
+    return <Shell title="Admin" loading={!error} error={error} />;
   }
 
   return (
-    <div className="DiscoverDailyMain" style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}>
-      <div style={{ maxWidth: 1000, margin: '0 auto' }}>
-        <h2 style={{ color: '#fff', textAlign: 'left' }}>Admin</h2>
-        <button
-          className="btn btn-primary spotify-button"
-          onClick={() => {
-            window.location = window.location.origin;
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          Back
-        </button>
-        {message ? <p style={{ color: '#1db954', textAlign: 'left' }}>{message}</p> : null}
-        {error ? <p style={{ color: '#ff6b6b', textAlign: 'left' }}>{error}</p> : null}
-
-        <div style={box}>
-          <h4>Manual update</h4>
-          <p style={small}>
-            Runs the same update as the daily job: all playlists of a user,
-            learning, archive and alerts.
-          </p>
-          <button style={smallBtn} disabled={!!busy} onClick={updateAll}>
+    <Shell
+      title="Admin"
+      lead="Updates, users and server settings."
+      width={1000}
+      message={message}
+      error={error}
+      actions={(
+        <div className="dd-btn-row">
+          <Button disabled={!!busy} onClick={reload}>Refresh</Button>
+          <Button variant="primary" disabled={!!busy} onClick={updateAll}>
             {busy === 'all' ? 'Starting…' : 'Update all users now'}
-          </button>
-          <button style={{ ...smallBtn, background: '#3e3e3e' }} disabled={!!busy} onClick={reload}>
-            Refresh
-          </button>
+          </Button>
         </div>
-
-        <div style={box}>
-          <h4>Users ({data.users.length})</h4>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ ...small, textAlign: 'left' }}>
-                  <th style={cell}>User</th>
-                  <th style={cell}>Last update</th>
-                  <th style={cell}>Playlists</th>
-                  <th style={cell}>Suggested</th>
-                  <th style={cell}> </th>
+      )}
+    >
+      <Card title={`Users · ${data.users.length}`}>
+        <Help>“Update now” runs the same update as the daily job: all playlists of a user, learning, archive and alerts.</Help>
+        <table className="dd-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Last update</th>
+              <th>Playlists</th>
+              <th>Suggested</th>
+              <th aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {data.users.map((u) => {
+              const self = u.spotifyId === me.userId;
+              const last = u.lastRun;
+              return (
+                <tr key={u.spotifyId || u.displayName}>
+                  <td>
+                    <strong>{u.displayName || '—'}</strong>
+                    {self ? <> <Tag color="green">you</Tag></> : null}
+                    <div className="dd-muted">{u.spotifyId || 'id unreadable'}</div>
+                  </td>
+                  <td>
+                    {fmtDate(u.lastUpdated)}
+                    {last ? <div className="dd-muted">{last.count} songs, {last.fresh} new</div> : null}
+                  </td>
+                  <td>{1 + (u.extraPlaylists || 0)}</td>
+                  <td>{u.historyCount}</td>
+                  <td>
+                    <div className="dd-btn-row">
+                      <Button size="sm" disabled={!!busy || !u.spotifyId} onClick={() => updateOne(u)}>
+                        {busy === `update-${u.spotifyId}` ? 'Updating…' : 'Update now'}
+                      </Button>
+                      {!self ? (
+                        <Button size="sm" variant="danger" disabled={!!busy || !u.spotifyId} onClick={() => remove(u)}>
+                          Remove
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.users.map((u) => {
-                  const self = u.spotifyId === me.userId;
-                  const last = u.lastRun;
-                  return (
-                    <tr key={u.spotifyId || Math.random()}>
-                      <td style={cell}>
-                        {u.displayName || '—'}
-                        {self ? <span style={small}> (you)</span> : null}
-                        <div style={small}>{u.spotifyId || 'id unreadable'}</div>
-                      </td>
-                      <td style={cell}>
-                        {when(u.lastUpdated)}
-                        {last ? (
-                          <div style={small}>
-                            {last.count} songs, {last.fresh} new
-                          </div>
-                        ) : null}
-                      </td>
-                      <td style={cell}>{1 + (u.extraPlaylists || 0)}</td>
-                      <td style={cell}>{u.historyCount}</td>
-                      <td style={{ ...cell, whiteSpace: 'nowrap' }}>
-                        <button
-                          style={smallBtn}
-                          disabled={!!busy || !u.spotifyId}
-                          onClick={() => updateOne(u)}
-                        >
-                          {busy === `update-${u.spotifyId}` ? 'Updating…' : 'Update now'}
-                        </button>
-                        {!self ? (
-                          <button
-                            style={{ ...smallBtn, background: '#c0392b' }}
-                            disabled={!!busy || !u.spotifyId}
-                            onClick={() => remove(u)}
-                          >
-                            Remove
-                          </button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              );
+            })}
+          </tbody>
+        </table>
+      </Card>
 
-        <ServerSettings me={me} onMessage={setMessage} onError={setError} />
-
-        <div style={box}>
-          <h4>Alerts</h4>
-          <p style={small}>
-            Active channels: {data.notifyChannels.length ? data.notifyChannels.join(', ') : 'none (set ntfy, Telegram or webhook in the server settings below or in the container)'}
-          </p>
-          <button style={smallBtn} disabled={!!busy} onClick={testNotify}>
+      <Card
+        title="Alerts"
+        actions={(
+          <Button size="sm" disabled={!!busy} onClick={testNotify}>
             {busy === 'notify' ? 'Sending…' : 'Send test alert'}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        )}
+      >
+        <Help>
+          Active channels:{' '}
+          {data.notifyChannels.length
+            ? data.notifyChannels.join(', ')
+            : 'none. Set ntfy, Telegram or a webhook in the server settings below or in the container.'}
+        </Help>
+      </Card>
+
+      <ServerSettings me={me} onMessage={setMessage} onError={setError} />
+    </Shell>
   );
 }

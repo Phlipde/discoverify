@@ -1,41 +1,17 @@
-/* eslint-disable react/button-has-type */
-/* eslint-disable jsx-a11y/label-has-associated-control */
+/* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
-import CircularProgress from '@material-ui/core/CircularProgress';
-import Slider from '@material-ui/core/Slider';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
 import LocaleExtras from './LocaleExtras';
-import SliderInfo from '../components/SliderInfo';
 import SourcingEditor from '../components/SourcingEditor';
-import SLIDER_INFO, { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
+import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
+import {
+  Button, Card, Check, Chip, Empty, Field, Help, Notice, RangeField, Tabs, Tag, TrackItem, fmtDate,
+} from '../components/ui';
+
+import Shell from './Shell';
 
 import './discoverDaily.scss';
-
-const box = {
-  background: '#181818',
-  borderRadius: 8,
-  padding: '16px 20px',
-  marginBottom: 16,
-  color: '#fff',
-  textAlign: 'left',
-};
-const small = { color: '#b3b3b3', fontSize: 13 };
-const chip = {
-  display: 'inline-block',
-  background: '#333',
-  borderRadius: 16,
-  padding: '2px 10px',
-  margin: '0 6px 6px 0',
-};
-const linkBtn = {
-  background: 'none',
-  border: 'none',
-  color: '#1db954',
-  cursor: 'pointer',
-  padding: '0 4px',
-  fontSize: 14,
-};
 
 const PRESET_LABELS = {
   '': 'Same settings as Discover Daily',
@@ -53,12 +29,17 @@ function ExtraPlaylistEditor({ extra, playlists, usedBy, busy, onSave, onPick, o
   const last = extra.lastRun;
 
   return (
-    <div style={{ borderTop: '1px solid #333', paddingTop: 12, marginTop: 12 }}>
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        style={{ width: '100%', padding: 6, fontWeight: 600, marginBottom: 8 }}
-      />
+    <Card
+      title={extra.name}
+      actions={(
+        <Button variant="link" disabled={busy} onClick={onRemove}>
+          Remove
+        </Button>
+      )}
+    >
+      <Field label="Name">
+        <input className="dd-input" value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
       <PlaylistPicker
         playlists={playlists}
         value={extra.playlistId}
@@ -67,13 +48,33 @@ function ExtraPlaylistEditor({ extra, playlists, usedBy, busy, onSave, onPick, o
         usedBy={usedBy}
         newLabel={`Create a new "${extra.name}" playlist`}
       />
-      <p style={{ ...small, marginTop: 8 }}>
+      <Help>
         {last
-          ? `Last update: ${new Date(last.at).toLocaleString()}, ${last.count} songs (${last.fresh} new).`
-          : 'Not filled yet; this happens on the next update.'}
-      </p>
-      <details style={{ marginBottom: 6 }}>
-        <summary style={{ cursor: 'pointer', color: '#1db954' }}>Seeds &amp; discovery</summary>
+          ? `Last update ${fmtDate(last.at)}: ${last.count} songs, ${last.fresh} new.`
+          : 'Not filled yet. This happens on the next update.'}
+      </Help>
+      <details className="dd-details">
+        <summary>Sound</summary>
+        <Help>{RANGE_HINT}</Help>
+        {SLIDER_ORDER.map((key) => (
+          <RangeField
+            key={key}
+            name={key}
+            value={opts[key]}
+            before={extra.playlistOptions[key]}
+            minGap={20}
+            compact
+            onChange={(v) => setOpts({ ...opts, [key]: v })}
+          />
+        ))}
+        <div className="dd-card-foot">
+          <Button variant="primary" disabled={busy || !dirty} onClick={() => onSave({ name, playlistOptions: opts })}>
+            Save
+          </Button>
+        </div>
+      </details>
+      <details className="dd-details">
+        <summary>Seeds &amp; discovery</summary>
         <SourcingEditor
           key={JSON.stringify([extra.seedSource, extra.discovery])}
           source={extra.seedSource}
@@ -83,39 +84,7 @@ function ExtraPlaylistEditor({ extra, playlists, usedBy, busy, onSave, onPick, o
           onSave={onSaveSourcing}
         />
       </details>
-      <details>
-        <summary style={{ cursor: 'pointer', color: '#1db954' }}>Sound settings</summary>
-        <p style={small}>{RANGE_HINT}</p>
-        {SLIDER_ORDER.map((key) => (
-          <div key={key} style={{ marginBottom: 10 }}>
-            <strong>{SLIDER_INFO[key].title}</strong>
-            <SliderInfo name={key} part="what" />
-            <Slider
-              value={opts[key]}
-              min={0}
-              max={100}
-              valueLabelDisplay="auto"
-              onChange={(e, v) => setOpts({ ...opts, [key]: v })}
-              style={{ color: '#1db954' }}
-            />
-            <SliderInfo name={key} part="ends" value={opts[key]} />
-          </div>
-        ))}
-      </details>
-      <div style={{ marginTop: 8 }}>
-        <button
-          className="btn btn-primary spotify-button"
-          disabled={busy || !dirty}
-          onClick={() => onSave({ name, playlistOptions: opts })}
-          style={{ marginRight: 8 }}
-        >
-          Save
-        </button>
-        <button style={linkBtn} disabled={busy} onClick={onRemove}>
-          remove
-        </button>
-      </div>
-    </div>
+    </Card>
   );
 }
 
@@ -138,6 +107,8 @@ export default function DiscoverDailyFilters() {
   const [newGenre, setNewGenre] = useState('');
   const [mailDraft, setMailDraft] = useState(null);
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [tab, setTab] = useState(() => (window.location.hash || '#playlist').slice(1));
   const [busy, setBusy] = useState(false);
   const [lb, setLb] = useState({ username: '', token: '', useAsSeed: false });
 
@@ -152,12 +123,13 @@ export default function DiscoverDailyFilters() {
   const run = async (fn, okMessage) => {
     setBusy(true);
     setMessage('');
+    setError('');
     try {
       const result = await fn();
       if (okMessage) setMessage(okMessage);
       return result;
     } catch (e) {
-      setMessage(`Something went wrong: ${e.message}`);
+      setError(`Something went wrong: ${e.message}`);
       return null;
     } finally {
       setBusy(false);
@@ -186,11 +158,7 @@ export default function DiscoverDailyFilters() {
   }, []);
 
   if (!filters) {
-    return (
-      <div className="DiscoverDailyMain" style={{ padding: 40, color: '#fff' }}>
-        {message || <CircularProgress />}
-      </div>
-    );
+    return <Shell title="Filters & Playlist" loading={!error} error={error} />;
   }
 
   const set = (patch) => setFilters({ ...filters, ...patch });
@@ -385,309 +353,109 @@ export default function DiscoverDailyFilters() {
       apply(res);
     }, `"Discover Daily Bonus" now has songs like "${t.name}".`);
 
-  const thumb = (active) => ({
-    ...linkBtn,
-    fontSize: 16,
-    opacity: active ? 1 : 0.35,
-    filter: active ? 'none' : 'grayscale(1)',
-  });
 
-  const renderTrack = (t) => {
-    const r = (state.ratings || {})[t.id] || 0;
+  const blockedIds = new Set(filters.blockedArtists.map((a) => a.id));
+  const filtersDirty = JSON.stringify(filters) !== JSON.stringify(state.filters);
+  const ratings = state.ratings || {};
+
+  const trackItem = (t) => {
+    const r = ratings[t.id] || 0;
     return (
-      <div key={t.id} style={{ marginBottom: 6 }}>
-        <button style={thumb(r === 1)} disabled={busy} title="Thumbs up" onClick={() => rate(t, 1)}>
-          <span role="img" aria-label="thumbs up">👍</span>
-        </button>
-        <button style={thumb(r === -1)} disabled={busy} title="Thumbs down" onClick={() => rate(t, -1)}>
-          <span role="img" aria-label="thumbs down">👎</span>
-        </button>{' '}
-        {t.name} <span style={small}>{t.album ? `· ${t.album}` : ''}</span>
-        <button style={linkBtn} disabled={busy} onClick={() => moreLikeThis(t)}>
-          more like this
-        </button>
-        <div style={{ ...small, marginLeft: 52 }}>
-          {t.artists.map((a) => (
-            <span key={a.id} style={{ marginRight: 10 }}>
-              {a.name}
-              {blockedIds.has(a.id) ? (
-                ' (blocked)'
-              ) : (
-                <button style={linkBtn} disabled={busy} onClick={() => block(a)}>
-                  block
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
-      </div>
+      <TrackItem
+        key={t.id}
+        t={t}
+        sub={(
+          <>
+            {t.artists.map((a, i) => (
+              <span key={a.id}>
+                {i ? ', ' : ''}
+                {a.name}
+                {blockedIds.has(a.id) ? ' (blocked)' : (
+                  <Button variant="link" size="sm" disabled={busy} onClick={() => block(a)} title={`Block ${a.name}`}>
+                    block
+                  </Button>
+                )}
+              </span>
+            ))}
+          </>
+        )}
+        actions={(
+          <>
+            <button className="dd-icon-btn" aria-pressed={r === 1} disabled={busy} title="More like this, please" aria-label="Thumbs up" onClick={() => rate(t, 1)}>
+              <span aria-hidden="true">👍</span>
+            </button>
+            <button className="dd-icon-btn" aria-pressed={r === -1} disabled={busy} title="Not for me" aria-label="Thumbs down" onClick={() => rate(t, -1)}>
+              <span aria-hidden="true">👎</span>
+            </button>
+            <Button variant="link" size="sm" disabled={busy} onClick={() => moreLikeThis(t)}>
+              More like this
+            </Button>
+          </>
+        )}
+      />
     );
   };
 
-  const blockedIds = new Set(filters.blockedArtists.map((a) => a.id));
+  const pickTab = (id) => {
+    setTab(id);
+    window.history.replaceState(null, '', `#${id}`);
+  };
+  const tabs = [
+    { id: 'playlist', label: 'Playlists' },
+    { id: 'filters', label: 'Filters', count: filtersDirty ? '•' : null },
+    { id: 'features', label: 'Smart features' },
+    { id: 'songs', label: 'Latest songs' },
+    { id: 'mail', label: 'Weekly mail' },
+  ];
+  const smtpReady = mail.smtpConfigured || (state.mail && state.mail.smtpConfigured);
 
   return (
-    <div
-      className="DiscoverDailyMain"
-      style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}
+    <Shell
+      title="Filters & Playlist"
+      lead="Where your songs go, what is kept out, and what the app learns."
+      width={860}
+      message={message}
+      error={error}
     >
-      <div style={{ maxWidth: 800, margin: '0 auto' }}>
-        <h2 style={{ color: '#fff', textAlign: 'left' }}>
-          Filters &amp; Playlist
-        </h2>
-        <button
-          className="btn btn-primary spotify-button"
-          onClick={() => {
-            window.location = window.location.origin;
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          Back
-        </button>{' '}
-        <button
-          className="btn btn-primary spotify-button"
-          onClick={() => {
-            window.location = `${window.location.origin}/stats`;
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          Stats
-        </button>{' '}
-        <button
-          className="btn btn-primary spotify-button"
-          onClick={() => {
-            window.location = `${window.location.origin}/preview`;
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          Dry run
-        </button>{' '}
-        <button
-          className="btn btn-primary spotify-button"
-          onClick={() => {
-            window.location = `${window.location.origin}/skipped`;
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          Übersprungen
-        </button>
-        {message ? <p style={{ color: '#1db954' }}>{message}</p> : null}
+      <Tabs tabs={tabs} value={tab} onChange={pickTab} label="Sections" />
 
-        <div style={box}>
-          <h4>Target playlist</h4>
-          <p style={small}>
-            Pick one of your own playlists, or let the app create &quot;Discover
-            Daily&quot;. The chosen playlist is completely replaced on every
-            update.
-          </p>
-          <PlaylistPicker
-            playlists={playlists}
-            value={playlistId}
-            onChange={(id) => choosePlaylist(id, 'main')}
-            disabled={busy}
-            usedBy={usedByExcept('main')}
-          />
-          <details style={{ marginTop: 10 }}>
-            <summary style={{ cursor: 'pointer', color: '#1db954' }}>
-              Seeds &amp; discovery
-            </summary>
-            <SourcingEditor
-              key={JSON.stringify([state.seedSource, state.discovery])}
-              source={state.seedSource}
-              discovery={state.discovery}
-              playlists={playlists}
-              busy={busy}
-              onSave={(changes) => saveSourcing('main', changes)}
-            />
-          </details>
-          <div style={{ marginTop: 12 }}>
-            <button
-              className="btn btn-primary spotify-button"
-              disabled={busy}
-              onClick={updateNow}
-            >
-              Update all my playlists now
-            </button>
-            <span style={{ ...small, marginLeft: 8 }}>
-              Takes up to a minute. Otherwise it runs every morning.
-            </span>
-          </div>
-        </div>
-
-        <div style={box}>
-          <h4>ListenBrainz (optional)</h4>
-          <p style={small}>
-            Alternative to Last.fm (which now needs a paid Pro plan for API
-            keys): similar songs from ListenBrainz when the main source finds
-            too few, and optionally your most played songs as seeds. The token
-            is stored encrypted and never shown again.
-          </p>
-          <input
-            placeholder="ListenBrainz username"
-            value={lb.username}
-            onChange={(e) => setLb({ ...lb, username: e.target.value })}
-            style={{ width: '100%', padding: 6, marginBottom: 8 }}
-          />
-          <input
-            type="password"
-            autoComplete="off"
-            placeholder={
-              state.listenbrainz && state.listenbrainz.hasToken
-                ? 'Token saved (type to replace)'
-                : 'User token (optional)'
-            }
-            value={lb.token}
-            onChange={(e) => setLb({ ...lb, token: e.target.value })}
-            style={{ width: '100%', padding: 6, marginBottom: 8 }}
-          />
-          <label style={{ display: 'block', marginBottom: 8 }}>
-            <input
-              type="checkbox"
-              checked={lb.useAsSeed}
-              onChange={(e) => setLb({ ...lb, useAsSeed: e.target.checked })}
-            />{' '}
-            Use my ListenBrainz top songs as seeds
-          </label>
-          <button
-            className="btn btn-primary spotify-button"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                const body = { username: lb.username, useAsSeed: lb.useAsSeed };
-                if (lb.token) body.token = lb.token;
-                apply(await DiscoverDailyHelper.updateListenbrainz(user.userId, user.refreshToken, body));
-              }, 'ListenBrainz settings saved.')
-            }
+      {tab === 'playlist' ? (
+        <>
+          <Card
+            title="Discover Daily"
+            footer={(
+              <>
+                <Button variant="primary" disabled={busy} onClick={updateNow}>
+                  {busy ? 'Working…' : 'Update all playlists now'}
+                </Button>
+                <span className="dd-muted" style={{ fontSize: 14 }}>Takes up to a minute. Otherwise it runs every morning.</span>
+              </>
+            )}
           >
-            Save
-          </button>{' '}
-          <button
-            className="btn btn-primary spotify-button"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                const r = await DiscoverDailyHelper.testListenbrainz(user.userId, user.refreshToken, {
-                  username: lb.username,
-                  token: lb.token,
-                });
-                setMessage(`ListenBrainz: ${r.result.message}`);
-              })
-            }
-          >
-            Verbindung testen
-          </button>
-        </div>
-
-        <div style={box}>
-          <h4>Smart features</h4>
-          <label style={{ display: 'block' }}>
-            <input
-              type="checkbox"
-              checked={features.noRepeat !== false}
-              disabled={busy}
-              onChange={(e) => setFeature({ noRepeat: e.target.checked })}
-            />{' '}
-            Never repeat a song. New songs always come first; older suggestions
-            only fill up when there aren&apos;t enough new ones.
-          </label>
-          <p style={{ ...small, marginLeft: 22 }}>
-            {state.historyCount} songs suggested so far.
-          </p>
-
-          <label style={{ display: 'block', marginTop: 8 }}>
-            <input
-              type="checkbox"
-              checked={features.learning !== false}
-              disabled={busy}
-              onChange={(e) => setFeature({ learning: e.target.checked })}
-            />{' '}
-            Learn from what I play and like
-          </label>
-          <p style={{ ...small, marginLeft: 22 }}>
-            Before each update the app checks which songs from the last playlist
-            you played or liked. Liked songs steer the next playlist, and artists
-            you keep passing over show up less and eventually not at all.
-            Spotify doesn&apos;t report real skips, so &quot;passed over&quot;
-            means: not played on a day you did listen to the playlist.
-            {taste.lastLearnedAt
-              ? ` So far: ${taste.likedArtists} artists you like, ${taste.avoidedArtists} avoided. Last checked ${new Date(taste.lastLearnedAt).toLocaleString()}.`
-              : ' Nothing learned yet.'}{' '}
-            <button style={linkBtn} disabled={busy} onClick={resetTaste}>
-              reset
-            </button>
-          </p>
-
-          <label style={{ display: 'block', marginTop: 8 }}>
-            <input
-              type="checkbox"
-              checked={features.releaseRadar !== false}
-              disabled={busy || features.learning === false}
-              onChange={(e) => setFeature({ releaseRadar: e.target.checked })}
-            />{' '}
-            Release radar
-          </label>
-          <p style={{ ...small, marginLeft: 22 }}>
-            New releases (last 4 weeks) from up to 10 artists you like most go
-            to the top of Discover Daily, at most 5 a day. Needs learning to
-            be on.
-          </p>
-
-          <label style={{ display: 'block', marginTop: 8 }}>
-            Archive:{' '}
-            <select
-              value={features.archive || 'daily'}
-              disabled={busy}
-              onChange={(e) => setFeature({ archive: e.target.value })}
-            >
-              <option value="daily">add every day&apos;s songs</option>
-              <option value="weekly">add the week&apos;s songs every Sunday</option>
-              <option value="off">off</option>
-            </select>
-          </label>
-          <div style={{ margin: '6px 0' }}>
+            <Help>
+              Pick one of your own playlists, or let the app create “Discover
+              Daily”. The chosen playlist is completely replaced on every update.
+            </Help>
             <PlaylistPicker
               playlists={playlists}
-              value={(state.archive && state.archive.playlistId) || null}
-              onChange={(id) => choosePlaylist(id, 'archive')}
-              disabled={busy || features.archive === 'off'}
-              usedBy={usedByExcept('archive')}
-              newLabel={'Create a new "Discover Daily Archiv" playlist'}
-              appends
+              value={playlistId}
+              onChange={(id) => choosePlaylist(id, 'main')}
+              disabled={busy}
+              usedBy={usedByExcept('main')}
             />
-          </div>
-          <p style={{ ...small, marginLeft: 0 }}>
-            Collects the songs of your Discover Daily playlist in a separate
-            playlist, so nothing is lost when the daily playlist is replaced.
-            Songs are only added, never removed.
-            {state.archive && state.archive.playlistId ? (
-              <>
-                {' '}
-                <a
-                  href={`https://open.spotify.com/playlist/${state.archive.playlistId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: '#1db954' }}
-                >
-                  Open archive
-                </a>
-                {state.archive.lastArchivedAt
-                  ? ` · last run ${new Date(state.archive.lastArchivedAt).toLocaleString()}, ${state.archive.lastCount} songs added`
-                  : ''}
-              </>
-            ) : (
-              ' It is created on the next update.'
-            )}
-          </p>
-        </div>
+            <details className="dd-details">
+              <summary>Seeds &amp; discovery</summary>
+              <SourcingEditor
+                key={JSON.stringify([state.seedSource, state.discovery])}
+                source={state.seedSource}
+                discovery={state.discovery}
+                playlists={playlists}
+                busy={busy}
+                onSave={(changes) => saveSourcing('main', changes)}
+              />
+            </details>
+          </Card>
 
-        <div style={box}>
-          <h4>More playlists</h4>
-          <p style={small}>
-            Extra daily playlists with their own sound, e.g. &quot;Daily
-            Chill&quot; and &quot;Daily Energy&quot;. They share your filters
-            and never contain the same songs as your other playlists on the
-            same day. Up to {state.maxExtraPlaylists || 5}.
-          </p>
           {extras.map((e) => (
             <ExtraPlaylistEditor
               key={`${e.id}-${JSON.stringify(e.playlistOptions)}-${e.name}`}
@@ -701,371 +469,455 @@ export default function DiscoverDailyFilters() {
               onSaveSourcing={(changes) => saveSourcing(e.id, changes)}
             />
           ))}
+
           {extras.length < (state.maxExtraPlaylists || 5) ? (
-            <div style={{ borderTop: extras.length ? '1px solid #333' : 'none', paddingTop: 12, marginTop: 12 }}>
-              <input
-                value={newExtraName}
-                placeholder="Name, e.g. Daily Chill"
-                onChange={(e) => setNewExtraName(e.target.value)}
-                style={{ padding: 6, marginRight: 8, width: 220 }}
-              />
-              <select
-                value={newExtraPreset}
-                onChange={(e) => setNewExtraPreset(e.target.value)}
-                style={{ padding: 6, marginRight: 8 }}
-              >
-                {Object.entries(PRESET_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="btn btn-primary spotify-button"
-                disabled={busy}
-                onClick={addExtra}
-              >
-                Add playlist
-              </button>
-            </div>
-          ) : null}
-        </div>
-
-        <div style={box}>
-          <h4>Blocked genres</h4>
-          <p style={small}>
-            A track is skipped if any of its artists has a Spotify genre containing
-            one of these words (accents are ignored).
-          </p>
-          <div>
-            {filters.blockedGenres.map((g) => (
-              <span key={g} style={chip}>
-                {g}
-                <button
-                  style={linkBtn}
-                  onClick={() =>
-                    set({
-                      blockedGenres: filters.blockedGenres.filter((x) => x !== g),
-                    })
-                  }
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-          <input
-            value={newGenre}
-            placeholder="add a genre keyword, e.g. hörspiel"
-            onChange={(e) => setNewGenre(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && newGenre.trim()) {
-                set({
-                  blockedGenres: [...filters.blockedGenres, newGenre.trim()],
-                });
-                setNewGenre('');
-              }
-            }}
-            style={{ width: '100%', padding: 6, marginTop: 6 }}
-          />
-
-          <label style={{ display: 'block', marginTop: 12 }}>
-            <input
-              type="checkbox"
-              checked={filters.blockAudiobookPatterns}
-              onChange={(e) => set({ blockAudiobookPatterns: e.target.checked })}
-            />{' '}
-            Skip audiobook-looking tracks (titles like &quot;Kapitel 12&quot;,
-            &quot;Chapter 4&quot;, &quot;Folge 7&quot;; albums with
-            &quot;Hörbuch&quot;, &quot;Hörspiel&quot;, &quot;ungekürzt&quot;)
-          </label>
-          <label style={{ display: 'block', marginTop: 8 }}>
-            Skip tracks longer than{' '}
-            <input
-              type="number"
-              min="0"
-              value={filters.maxDurationMinutes}
-              onChange={(e) => set({ maxDurationMinutes: e.target.value })}
-              style={{ width: 70 }}
-            />{' '}
-            minutes (0 = no limit)
-          </label>
-        </div>
-
-        <div style={box}>
-          <h4>Language</h4>
-          <p style={small}>
-            Spotify has no language field, so this is a best guess. Per song it
-            checks, in this order: the lyrics (LRCLIB, language detected from
-            common words; most reliable, but not every song has lyrics there),
-            language words in the artist&apos;s genre tags (&quot;german hip
-            hop&quot;, &quot;schlager&quot;), and the artist&apos;s home country
-            from MusicBrainz (weakest: a German band can sing English). Results
-            are cached; each run only looks up a limited number of new songs, the
-            rest is checked on the following days. Songs that have not been
-            checked yet are kept.
-          </p>
-          <label style={{ display: 'block' }}>
-            <input
-              type="checkbox"
-              checked={lang.enabled}
-              onChange={(e) => setLang({ enabled: e.target.checked })}
-            />{' '}
-            Only keep songs in these languages
-          </label>
-          {lang.enabled ? (
-            <>
-              <div style={{ margin: '8px 0' }}>
-                {LANGUAGE_OPTIONS.map(([code, label]) => (
-                  <label key={code} style={{ display: 'inline-block', marginRight: 14 }}>
-                    <input
-                      type="checkbox"
-                      checked={lang.allowed.includes(code)}
-                      onChange={() => toggleLang(code)}
-                    />{' '}
-                    {label}
-                  </label>
-                ))}
+            <Card title="Add a playlist">
+              <Help>
+                Extra daily playlists with their own sound, e.g. “Daily Chill” and
+                “Daily Energy”. They share your filters and never contain the same
+                songs as your other playlists on the same day. Up to {state.maxExtraPlaylists || 5}.
+              </Help>
+              <div className="dd-grid-2">
+                <Field label="Name">
+                  <input
+                    className="dd-input"
+                    value={newExtraName}
+                    placeholder="e.g. Daily Chill"
+                    onChange={(e) => setNewExtraName(e.target.value)}
+                  />
+                </Field>
+                <Field label="Starting sound">
+                  <select className="dd-select" value={newExtraPreset} onChange={(e) => setNewExtraPreset(e.target.value)}>
+                    {Object.entries(PRESET_LABELS).map(([k, label]) => (
+                      <option key={k} value={k}>{label}</option>
+                    ))}
+                  </select>
+                </Field>
               </div>
-              {lang.allowed.length === 0 ? (
-                <p style={small}>Pick at least one language, otherwise nothing is filtered.</p>
-              ) : null}
-              <label style={{ display: 'block', marginTop: 8 }}>
-                Songs whose language could not be found out:{' '}
-                <select
-                  value={lang.unknown}
-                  onChange={(e) => setLang({ unknown: e.target.value })}
-                >
-                  <option value="keep">keep them</option>
-                  <option value="drop">drop them</option>
-                </select>
-              </label>
-              <p style={small}>
-                Instrumentals are always kept. &quot;Drop&quot; is stricter but
-                removes many songs, since lyrics are missing for a lot of newer
-                or smaller artists.
-              </p>
-              <label style={{ display: 'block' }}>
-                <input
-                  type="checkbox"
-                  checked={lang.useLyrics}
-                  onChange={(e) => setLang({ useLyrics: e.target.checked })}
-                />{' '}
-                Look up lyrics (sends artist and song title to lrclib.net)
-              </label>
-              <label style={{ display: 'block', marginTop: 4 }}>
-                <input
-                  type="checkbox"
-                  checked={lang.useMusicBrainz}
-                  onChange={(e) => setLang({ useMusicBrainz: e.target.checked })}
-                />{' '}
-                Use the artist&apos;s home country as a fallback (sends the artist name to musicbrainz.org, 1 request per second)
-              </label>
-              <label style={{ display: 'block', marginTop: 8 }}>
-                New lookups per run{' '}
-                <input
-                  type="number"
-                  min="5"
-                  max="200"
-                  value={lang.maxLookups}
-                  onChange={(e) => setLang({ maxLookups: e.target.value })}
-                  style={{ width: 70 }}
-                />
-              </label>
-            </>
+              <Button variant="primary" disabled={busy} onClick={addExtra}>Add playlist</Button>
+            </Card>
           ) : null}
-          <p style={small}>
-            For &quot;no Schlager&quot; and similar, the genre blocklist above is
-            the more reliable tool.
-          </p>
-        </div>
+        </>
+      ) : null}
 
-        <LocaleExtras filters={filters} set={set} languageOptions={LANGUAGE_OPTIONS} />
-
-        <div style={box}>
-          <h4>AI-generated music</h4>
-          <p style={small}>
-            Best effort only: no service can reliably detect all AI music. Your
-            blocked artists list is the most reliable tool.
-          </p>
-          <label style={{ display: 'block' }}>
-            <input
-              type="checkbox"
-              checked={filters.ai.useDeezer}
-              onChange={(e) => setAi({ useDeezer: e.target.checked })}
-            />{' '}
-            Check Deezer&apos;s AI label (experimental)
-          </label>
-          <label style={{ display: 'block', marginTop: 8 }}>
-            <input
-              type="checkbox"
-              checked={filters.ai.heuristics}
-              onChange={(e) => setAi({ heuristics: e.target.checked })}
-            />{' '}
-            Flag artists with no genres and at least{' '}
-            <input
-              type="number"
-              min="1"
-              value={filters.ai.heuristicReleaseThreshold}
-              onChange={(e) =>
-                setAi({ heuristicReleaseThreshold: e.target.value })
-              }
-              style={{ width: 60 }}
-            />{' '}
-            releases in the last 12 months, and{' '}
-            <select
-              value={filters.ai.heuristicAction}
-              onChange={(e) => setAi({ heuristicAction: e.target.value })}
-            >
-              <option value="flag">only list them for review</option>
-              <option value="block">also keep them out</option>
-            </select>
-          </label>
-        </div>
-
-        <button
-          className="btn btn-primary spotify-button"
-          disabled={busy}
-          onClick={save}
-          style={{ marginBottom: 16 }}
-        >
-          Save filters
-        </button>
-
-        {state.flaggedArtists.length > 0 ? (
-          <div style={box}>
-            <h4>Flagged as possibly AI</h4>
-            {state.flaggedArtists.map((a) => (
-              <div key={a.id}>
-                {a.name} <span style={small}>({a.reason})</span>
-                <button style={linkBtn} disabled={busy} onClick={() => block(a)}>
-                  block
-                </button>
-                <button style={linkBtn} disabled={busy} onClick={() => dismiss(a)}>
-                  not AI
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        <div style={box}>
-          <h4>Blocked artists</h4>
-          {filters.blockedArtists.length === 0 ? (
-            <p style={small}>None yet. Block artists from the lists below.</p>
-          ) : (
-            filters.blockedArtists.map((a) => (
-              <span key={a.id} style={chip}>
-                {a.name}
-                <button style={linkBtn} disabled={busy} onClick={() => unblock(a)}>
-                  ×
-                </button>
-              </span>
-            ))
-          )}
-        </div>
-
-        <div style={box}>
-          <h4>Weekly mail</h4>
-          <p style={small}>
-            Once a week you get a mail with that week&apos;s songs, covers and
-            thumbs up/down links. A tap on a link asks once for confirmation and then
-            counts as a rating, same as the buttons in the app.
-          </p>
-          {!mail.smtpConfigured && !(state.mail && state.mail.smtpConfigured) ? (
-            <p style={{ color: '#f0a050' }}>
-              The server has no SMTP settings yet (SMTP_HOST, MAIL_FROM, see the
-              Unraid template), so no mail can be sent.
-            </p>
-          ) : null}
-          <label style={{ display: 'block' }}>
-            <input
-              type="checkbox"
-              checked={!!mail.enabled}
-              onChange={(e) => setMail({ enabled: e.target.checked })}
-            />{' '}
-            Send me the weekly mail
-          </label>
-          <label style={{ display: 'block', marginTop: 8 }}>
-            Address{' '}
-            <input
-              type="email"
-              value={mail.address}
-              onChange={(e) => setMail({ address: e.target.value })}
-              style={{ width: 260 }}
-            />
-          </label>
-          <label style={{ display: 'block', marginTop: 8 }}>
-            Day{' '}
-            <select value={mail.day} onChange={(e) => setMail({ day: Number(e.target.value) })}>
-              {WEEKDAYS.map((d, i) => (
-                <option key={d} value={i}>{d}</option>
+      {tab === 'filters' ? (
+        <>
+          <Card title="Genres and audiobooks">
+            <Help>
+              A song is skipped if one of its artists has a Spotify genre
+              containing one of these words (accents are ignored).
+            </Help>
+            <div className="dd-chips">
+              {filters.blockedGenres.map((g) => (
+                <Chip key={g} onRemove={() => set({ blockedGenres: filters.blockedGenres.filter((x) => x !== g) })}>
+                  {g}
+                </Chip>
               ))}
-            </select>{' '}
-            (sent after the daily update)
-          </label>
-          {state.mail && state.mail.lastSentAt ? (
-            <p style={small}>Last sent {new Date(state.mail.lastSentAt).toLocaleString()}.</p>
-          ) : null}
-          <button style={{ marginTop: 10 }} disabled={busy} onClick={saveMail}>
-            Save mail settings
-          </button>{' '}
-          <button disabled={busy || !mail.address} onClick={testMail}>
-            Send test mail now
-          </button>
-        </div>
+            </div>
+            <Field label="Add a genre keyword" hint="Press Enter to add.">
+              <input
+                className="dd-input"
+                value={newGenre}
+                placeholder="e.g. hörspiel"
+                onChange={(e) => setNewGenre(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newGenre.trim()) {
+                    set({ blockedGenres: [...filters.blockedGenres, newGenre.trim()] });
+                    setNewGenre('');
+                  }
+                }}
+              />
+            </Field>
+            <Check
+              checked={filters.blockAudiobookPatterns}
+              onChange={(v) => set({ blockAudiobookPatterns: v })}
+              title="Skip audiobook-looking songs"
+              desc="Titles like “Kapitel 12”, “Chapter 4”, “Folge 7”; albums with “Hörbuch”, “Hörspiel”, “ungekürzt”."
+            />
+            <div className="dd-inline-field" style={{ marginTop: 12 }}>
+              Skip songs longer than
+              <input
+                className="dd-input inline"
+                type="number"
+                min="0"
+                value={filters.maxDurationMinutes}
+                onChange={(e) => set({ maxDurationMinutes: e.target.value })}
+                aria-label="Maximum length in minutes"
+                style={{ width: 90 }}
+              />
+              minutes (0 = no limit)
+            </div>
+          </Card>
 
-        <div style={box}>
-          <h4>Your latest songs</h4>
-          <p style={small}>
-            <span role="img" aria-label="thumbs up">👍</span> /{' '}
-            <span role="img" aria-label="thumbs down">👎</span> teach the app what you like (stronger than plays and
-            likes; thumbs down also keeps the song out for good). &quot;More like
-            this&quot; fills your &quot;Discover Daily Bonus&quot; playlist
-            with songs around that one right away.
+          <Card title="Blocked artists">
+            {filters.blockedArtists.length === 0 ? (
+              <Empty>None yet. Block artists from your latest songs.</Empty>
+            ) : (
+              <div className="dd-chips">
+                {filters.blockedArtists.map((a) => (
+                  <Chip key={a.id} disabled={busy} removeLabel="Unblock" onRemove={() => unblock(a)}>
+                    {a.name}
+                  </Chip>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Language">
+            <Check
+              checked={lang.enabled}
+              onChange={(v) => setLang({ enabled: v })}
+              title="Only keep songs in these languages"
+              desc="A best guess: Spotify has no language field. Instrumentals are always kept."
+            />
+            {lang.enabled ? (
+              <>
+                <div className="dd-chips" style={{ marginTop: 8 }}>
+                  {LANGUAGE_OPTIONS.map(([code, label]) => (
+                    <button
+                      key={code}
+                      className="dd-filterchip"
+                      aria-pressed={lang.allowed.includes(code)}
+                      onClick={() => toggleLang(code)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {lang.allowed.length === 0 ? (
+                  <Notice kind="warn">Pick at least one language, otherwise nothing is filtered.</Notice>
+                ) : null}
+                <Field label="Songs whose language is unknown" hint="“Drop” is stricter but removes many songs, since lyrics are missing for a lot of newer or smaller artists.">
+                  <select className="dd-select" value={lang.unknown} onChange={(e) => setLang({ unknown: e.target.value })}>
+                    <option value="keep">Keep them</option>
+                    <option value="drop">Drop them</option>
+                  </select>
+                </Field>
+                <details className="dd-details">
+                  <summary>How the language is found</summary>
+                  <Help>
+                    Per song, in this order: the lyrics (LRCLIB; most reliable,
+                    but not every song has lyrics there), language words in the
+                    artist’s genre tags (“german hip hop”, “schlager”), and the
+                    artist’s home country from MusicBrainz (weakest: a German band
+                    can sing English). Results are cached; each run looks up a
+                    limited number of new songs and checks the rest on the
+                    following days. Songs not checked yet are kept. For “no
+                    Schlager” and similar, the genre list is the more reliable tool.
+                  </Help>
+                  <Check
+                    checked={lang.useLyrics}
+                    onChange={(v) => setLang({ useLyrics: v })}
+                    title="Look up lyrics"
+                    desc="Sends artist and song title to lrclib.net."
+                  />
+                  <Check
+                    checked={lang.useMusicBrainz}
+                    onChange={(v) => setLang({ useMusicBrainz: v })}
+                    title="Use the artist’s home country as a fallback"
+                    desc="Sends the artist name to musicbrainz.org, 1 request per second."
+                  />
+                  <div className="dd-inline-field" style={{ marginTop: 12 }}>
+                    New lookups per run
+                    <input
+                      className="dd-input inline"
+                      type="number"
+                      min="5"
+                      max="200"
+                      value={lang.maxLookups}
+                      onChange={(e) => setLang({ maxLookups: e.target.value })}
+                      aria-label="New lookups per run"
+                      style={{ width: 90 }}
+                    />
+                  </div>
+                </details>
+              </>
+            ) : null}
+          </Card>
+
+          <LocaleExtras filters={filters} set={set} languageOptions={LANGUAGE_OPTIONS} />
+
+          <Card title="AI-generated music">
+            <Help>
+              Best effort only: no service can reliably detect all AI music.
+              Your blocked artists list is the most reliable tool.
+            </Help>
+            <Check
+              checked={filters.ai.useDeezer}
+              onChange={(v) => setAi({ useDeezer: v })}
+              title="Check Deezer’s AI label"
+              desc="Experimental."
+            />
+            <Check
+              checked={filters.ai.heuristics}
+              onChange={(v) => setAi({ heuristics: v })}
+              title="Flag suspicious artists"
+              desc="Artists with no genres and many releases in the last 12 months."
+            />
+            {filters.ai.heuristics ? (
+              <div className="dd-inline-field" style={{ paddingLeft: 34 }}>
+                At least
+                <input
+                  className="dd-input inline"
+                  type="number"
+                  min="1"
+                  value={filters.ai.heuristicReleaseThreshold}
+                  onChange={(e) => setAi({ heuristicReleaseThreshold: e.target.value })}
+                  aria-label="Release threshold"
+                  style={{ width: 80 }}
+                />
+                releases, then
+                <select
+                  className="dd-select inline"
+                  value={filters.ai.heuristicAction}
+                  onChange={(e) => setAi({ heuristicAction: e.target.value })}
+                >
+                  <option value="flag">only list them for review</option>
+                  <option value="block">also keep them out</option>
+                </select>
+              </div>
+            ) : null}
+            {state.flaggedArtists.length > 0 ? (
+              <>
+                <div className="dd-subhead">Flagged as possibly AI</div>
+                {state.flaggedArtists.map((a) => (
+                  <div key={a.id} className="dd-btn-row" style={{ minHeight: 44 }}>
+                    <span style={{ fontWeight: 600 }}>{a.name}</span>
+                    <Tag color="amber">{a.reason}</Tag>
+                    <Button variant="link" disabled={busy} onClick={() => block(a)}>Block</Button>
+                    <Button variant="link" disabled={busy} onClick={() => dismiss(a)}>Not AI</Button>
+                  </div>
+                ))}
+              </>
+            ) : null}
+          </Card>
+
+          {state.recentlyBlocked.length > 0 ? (
+            <Card title={`Kept out of the last playlist (${state.recentlyBlocked.length})`}>
+              <ul className="dd-tracks">
+                {state.recentlyBlocked.map((t) => (
+                  <TrackItem key={t.id} t={t} tags={[<Tag key="r" color="red">{t.reason}</Tag>]} />
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+
+          <div className="dd-savebar" data-dirty={filtersDirty}>
+            <span className="dd-muted">{filtersDirty ? 'Unsaved changes' : 'All changes saved'}</span>
+            <Button variant="primary" disabled={busy || !filtersDirty} onClick={save}>
+              Save filters
+            </Button>
+          </div>
+        </>
+      ) : null}
+
+      {tab === 'features' ? (
+        <>
+          <Card title="Smart features">
+            <Check
+              checked={features.noRepeat !== false}
+              disabled={busy}
+              onChange={(v) => setFeature({ noRepeat: v })}
+              title="Never repeat a song"
+              desc={`New songs always come first; older suggestions only fill up when there aren’t enough new ones. ${state.historyCount} songs suggested so far.`}
+            />
+            <Check
+              checked={features.learning !== false}
+              disabled={busy}
+              onChange={(v) => setFeature({ learning: v })}
+              title="Learn from what I play and like"
+              desc={(
+                <>
+                  Liked songs steer the next playlist; artists you keep passing
+                  over show up less and eventually not at all. “Passed over”
+                  means not played on a day you did listen to the playlist.
+                  {taste.lastLearnedAt
+                    ? ` So far: ${taste.likedArtists} artists you like, ${taste.avoidedArtists} avoided. Last checked ${fmtDate(taste.lastLearnedAt)}.`
+                    : ' Nothing learned yet.'}
+                </>
+              )}
+            />
+            <Check
+              checked={features.releaseRadar !== false}
+              disabled={busy || features.learning === false}
+              onChange={(v) => setFeature({ releaseRadar: v })}
+              title="Release radar"
+              desc="New releases (last 4 weeks) from up to 10 artists you like most go to the top of Discover Daily, at most 5 a day. Needs learning."
+            />
+            <div className="dd-card-foot">
+              <Button variant="link" disabled={busy} onClick={resetTaste}>Reset what was learned</Button>
+            </div>
+          </Card>
+
+          <Card title="Archive">
+            <Help>
+              Collects your Discover Daily songs in a separate playlist, so
+              nothing is lost when the daily playlist is replaced. Songs are only
+              added, never removed.
+            </Help>
+            <Field label="When">
+              <select
+                className="dd-select"
+                value={features.archive || 'daily'}
+                disabled={busy}
+                onChange={(e) => setFeature({ archive: e.target.value })}
+              >
+                <option value="daily">Add every day’s songs</option>
+                <option value="weekly">Add the week’s songs every Sunday</option>
+                <option value="off">Off</option>
+              </select>
+            </Field>
+            <PlaylistPicker
+              playlists={playlists}
+              value={(state.archive && state.archive.playlistId) || null}
+              onChange={(id) => choosePlaylist(id, 'archive')}
+              disabled={busy || features.archive === 'off'}
+              usedBy={usedByExcept('archive')}
+              newLabel={'Create a new "Discover Daily Archiv" playlist'}
+              appends
+            />
+            <Help>
+              {state.archive && state.archive.playlistId ? (
+                <>
+                  <a href={`https://open.spotify.com/playlist/${state.archive.playlistId}`} target="_blank" rel="noopener noreferrer">
+                    Open archive in Spotify
+                  </a>
+                  {state.archive.lastArchivedAt
+                    ? ` · last run ${fmtDate(state.archive.lastArchivedAt)}, ${state.archive.lastCount} songs added`
+                    : ''}
+                </>
+              ) : (
+                'It is created on the next update.'
+              )}
+            </Help>
+          </Card>
+
+          <Card
+            title="ListenBrainz"
+            actions={<Tag>optional</Tag>}
+            footer={(
+              <>
+                <Button
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const body = { username: lb.username, useAsSeed: lb.useAsSeed };
+                      if (lb.token) body.token = lb.token;
+                      apply(await DiscoverDailyHelper.updateListenbrainz(user.userId, user.refreshToken, body));
+                    }, 'ListenBrainz settings saved.')}
+                >
+                  Save
+                </Button>
+                <Button
+                  disabled={busy || !lb.username}
+                  onClick={() =>
+                    run(async () => {
+                      const r = await DiscoverDailyHelper.testListenbrainz(user.userId, user.refreshToken, {
+                        username: lb.username,
+                        token: lb.token,
+                      });
+                      setMessage(`ListenBrainz: ${r.result.message}`);
+                    })}
+                >
+                  Test connection
+                </Button>
+              </>
+            )}
+          >
+            <Help>
+              Similar songs from ListenBrainz when the main source finds too
+              few, and optionally your most played songs as seeds. The token is
+              stored encrypted and never shown again.
+            </Help>
+            <div className="dd-grid-2">
+              <Field label="Username">
+                <input className="dd-input" value={lb.username} onChange={(e) => setLb({ ...lb, username: e.target.value })} />
+              </Field>
+              <Field label="User token">
+                <input
+                  className="dd-input"
+                  type="password"
+                  autoComplete="off"
+                  placeholder={state.listenbrainz && state.listenbrainz.hasToken ? 'Saved (type to replace)' : 'Optional'}
+                  value={lb.token}
+                  onChange={(e) => setLb({ ...lb, token: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Check checked={lb.useAsSeed} onChange={(v) => setLb({ ...lb, useAsSeed: v })} title="Use my ListenBrainz top songs as seeds" />
+          </Card>
+        </>
+      ) : null}
+
+      {tab === 'songs' ? (
+        <Card title="Your latest songs">
+          <Help>
+            Thumbs up and thumbs down teach the app what you like (stronger than
+            plays and likes; thumbs down also keeps the song out for good). “More like this” fills your
+            “Discover Daily Bonus” playlist with songs around that one right away.
             {state.bonus && state.bonus.seed ? (
               <>
-                {' '}Last bonus: {state.bonus.seed.name} ({state.bonus.count} songs){' '}
-                <a
-                  href={`https://open.spotify.com/playlist/${state.bonus.playlistId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: '#1db954' }}
-                >
-                  open
+                {' '}Last bonus: {state.bonus.seed.name} ({state.bonus.count} songs).{' '}
+                <a href={`https://open.spotify.com/playlist/${state.bonus.playlistId}`} target="_blank" rel="noopener noreferrer">
+                  Open in Spotify
                 </a>
               </>
             ) : null}
-          </p>
+          </Help>
           {state.recentTracks.length === 0 ? (
-            <p style={small}>Nothing yet; this fills after the next update.</p>
+            <Empty>Nothing yet. This fills after the next update.</Empty>
           ) : (
-            state.recentTracks.map(renderTrack)
+            <ul className="dd-tracks">{state.recentTracks.map(trackItem)}</ul>
           )}
           {extras
             .filter((e) => (e.recentTracks || []).length)
             .map((e) => (
-              <details key={e.id} style={{ marginTop: 10 }}>
-                <summary style={{ cursor: 'pointer', color: '#1db954' }}>
-                  In {e.name}
-                </summary>
-                {e.recentTracks.map(renderTrack)}
+              <details key={e.id} className="dd-details">
+                <summary>{`In ${e.name}`}</summary>
+                <ul className="dd-tracks">{e.recentTracks.map(trackItem)}</ul>
               </details>
             ))}
-        </div>
+        </Card>
+      ) : null}
 
-        {state.recentlyBlocked.length > 0 ? (
-          <div style={box}>
-            <h4>Kept out of the last playlist</h4>
-            {state.recentlyBlocked.map((t) => (
-              <div key={t.id} style={small}>
-                {t.name} — {t.artists.map((a) => a.name).join(', ')}:{' '}
-                {t.reason}
-              </div>
-            ))}
+      {tab === 'mail' ? (
+        <Card
+          title="Weekly mail"
+          footer={(
+            <>
+              <Button variant="primary" disabled={busy || !smtpReady} onClick={saveMail}>Save</Button>
+              <Button disabled={busy || !mail.address || !smtpReady} onClick={testMail}>Send a test mail</Button>
+            </>
+          )}
+        >
+          <Help>
+            Once a week: that week’s songs with covers and thumbs up/down links. A tap on
+            a link asks once for confirmation and then counts as a rating, same
+            as the buttons in the app.
+          </Help>
+          {!smtpReady ? (
+            <Notice kind="warn">
+              The server can’t send mail yet. Set up SMTP on the Admin page
+              (Server settings → Weekly mail).
+            </Notice>
+          ) : null}
+          <Check checked={!!mail.enabled} disabled={!smtpReady} onChange={(v) => setMail({ enabled: v })} title="Send me the weekly mail" />
+          <div className="dd-grid-2" style={{ marginTop: 12 }}>
+            <Field label="Address">
+              <input className="dd-input" type="email" disabled={!smtpReady} value={mail.address} onChange={(e) => setMail({ address: e.target.value })} />
+            </Field>
+            <Field label="Day" hint="Sent after the daily update.">
+              <select className="dd-select" disabled={!smtpReady} value={mail.day} onChange={(e) => setMail({ day: Number(e.target.value) })}>
+                {WEEKDAYS.map((d, i) => (
+                  <option key={d} value={i}>{d}</option>
+                ))}
+              </select>
+            </Field>
           </div>
-        ) : null}
-      </div>
-    </div>
+          {state.mail && state.mail.lastSentAt ? <Help>{`Last sent ${fmtDate(state.mail.lastSentAt)}.`}</Help> : null}
+        </Card>
+      ) : null}
+    </Shell>
   );
 }

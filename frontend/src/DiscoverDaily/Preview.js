@@ -1,74 +1,30 @@
-/* eslint-disable react/button-has-type */
 /* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
-import CircularProgress from '@material-ui/core/CircularProgress';
-import Slider from '@material-ui/core/Slider';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
-import SliderInfo from '../components/SliderInfo';
-import SLIDER_INFO, { SLIDER_ORDER } from '../helpers/sliderInfo';
+import { SLIDER_ORDER } from '../helpers/sliderInfo';
+import {
+  Button, Card, Check, Cover, Empty, Field, Help, RangeField, SkeletonTracks, Tag, TrackItem, artistNames,
+} from '../components/ui';
+
+import Shell from './Shell';
 
 import './discoverDaily.scss';
 
-const box = {
-  background: '#181818',
-  borderRadius: 8,
-  padding: '16px 20px',
-  marginBottom: 16,
-  color: '#fff',
-  textAlign: 'left',
-};
-const small = { color: '#b3b3b3', fontSize: 13 };
-const smallBtn = {
-  background: '#1db954',
-  border: 'none',
-  borderRadius: 14,
-  color: '#fff',
-  padding: '4px 14px',
-  fontSize: 14,
-  marginRight: 8,
-  cursor: 'pointer',
-};
-const SOURCE_LABEL = { reccobeats: 'ReccoBeats', lastfm: 'Last.fm', radar: 'Release radar' };
+const SOURCE_LABEL = { reccobeats: 'ReccoBeats', lastfm: 'Last.fm', radar: 'Release radar', listenbrainz: 'ListenBrainz' };
 const BUCKET_LABEL = { new: 'new', yesterday: 'backfill', older: 'backfill', liked: 'in library' };
 
-function Chip({ children, color = '#333' }) {
-  return (
-    <span style={{ background: color, borderRadius: 10, padding: '0 8px', fontSize: 12, marginRight: 6 }}>
-      {children}
-    </span>
-  );
-}
-
-function TrackRow({ t, mark }) {
-  const [open, setOpen] = useState(false);
-  const color = mark === 'added' ? '#1db954' : mark === 'removed' ? '#c0392b' : null;
-  return (
-    <div style={{ padding: '6px 0', borderBottom: '1px solid #262626' }}>
-      <div
-        role="button"
-        tabIndex={0}
-        style={{ cursor: 'pointer', fontSize: 14 }}
-        onClick={() => setOpen(!open)}
-        onKeyDown={(e) => e.key === 'Enter' && setOpen(!open)}
-      >
-        {color ? <span style={{ color, fontWeight: 700, marginRight: 6 }}>{mark === 'added' ? '+' : '−'}</span> : null}
-        <span style={small}>{t.position ? `${t.position}. ` : ''}</span>
-        {t.name || t.id}{' '}
-        <span style={small}>{(t.artists || []).map((a) => a.name).join(', ')}</span>{' '}
-        {t.source ? <Chip>{SOURCE_LABEL[t.source]}</Chip> : null}
-        {t.bucket ? <Chip color={t.bucket === 'new' ? '#1b5e35' : '#5a4a00'}>{BUCKET_LABEL[t.bucket]}</Chip> : null}
-        {t.artistScore ? <Chip color={t.artistScore > 0 ? '#1b5e35' : '#5e1b1b'}>score {t.artistScore > 0 ? '+' : ''}{t.artistScore}</Chip> : null}
-        <span style={{ ...small, marginLeft: 4 }}>{open ? '▲ why' : '▼ why'}</span>
-      </div>
-      {open ? (
-        <ul style={{ ...small, margin: '4px 0 0 18px' }}>
-          {(t.reasons || []).map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
+function trackTags(t) {
+  const tags = [];
+  if (t.source) tags.push(<Tag key="src">{SOURCE_LABEL[t.source] || t.source}</Tag>);
+  if (t.bucket) tags.push(<Tag key="b" color={t.bucket === 'new' ? 'green' : 'amber'}>{BUCKET_LABEL[t.bucket] || t.bucket}</Tag>);
+  if (t.artistScore) {
+    tags.push(
+      <Tag key="s" color={t.artistScore > 0 ? 'green' : 'red'} title="Learned from your likes and skips">
+        artist {t.artistScore > 0 ? '+' : ''}{t.artistScore}
+      </Tag>
+    );
+  }
+  return tags;
 }
 
 export default function DiscoverDailyPreview() {
@@ -81,12 +37,12 @@ export default function DiscoverDailyPreview() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [progress, setProgress] = useState('');
+  const [live, setLive] = useState(true);
+  const [pending, setPending] = useState(false);
 
   const profileSettings = (s, id) => {
     if (!s) return null;
-    if (id === 'main') {
-      return { playlistOptions: s.playlistOptions, discovery: s.discovery };
-    }
+    if (id === 'main') return { playlistOptions: s.playlistOptions, discovery: s.discovery };
     const e = (s.extraPlaylists || []).find((x) => x.id === id);
     return e ? { playlistOptions: e.playlistOptions, discovery: e.discovery } : null;
   };
@@ -146,6 +102,18 @@ export default function DiscoverDailyPreview() {
       setResult(res.preview);
     });
 
+  // Live preview: after a slider is let go, compare again once nothing else
+  // runs. Several quick changes collapse into one run.
+  useEffect(() => {
+    if (!live || !pending || busy || !state || !draft) return undefined;
+    const t = setTimeout(() => {
+      setPending(false);
+      if (changes()) doCompare();
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, pending, busy, draft]);
+
   const doApply = () =>
     run('apply', async () => {
       const o = changes();
@@ -172,12 +140,10 @@ export default function DiscoverDailyPreview() {
       setMessage('Settings saved. They apply from the next update.');
     });
 
+  const lead = "What today's playlist would contain and why. Nothing is sent to Spotify and nothing is saved until you press Apply.";
+
   if (!state || !draft) {
-    return (
-      <div className="DiscoverDailyMain" style={{ padding: 40, color: '#fff' }}>
-        {error || <CircularProgress />}
-      </div>
-    );
+    return <Shell title="Preview" lead={lead} loading={!error} error={error} />;
   }
 
   const cur = profileSettings(state, profileId);
@@ -185,154 +151,158 @@ export default function DiscoverDailyPreview() {
   const view = result && (result.changed || result.current);
   const removedIds = new Set(((result && result.diff && result.diff.removed) || []).map((t) => t.id));
   const addedIds = new Set(((result && result.diff && result.diff.added) || []).map((t) => t.id));
+  const working = busy === 'preview' || busy === 'compare';
 
-  return (
-    <div className="DiscoverDailyMain" style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}>
-      <div style={{ maxWidth: 900, margin: '0 auto' }}>
-        <h2 style={{ color: '#fff', textAlign: 'left' }}>Dry run</h2>
-        <button
-          className="btn btn-primary spotify-button"
-          onClick={() => {
-            window.location = `${window.location.origin}/filters`;
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          Back
-        </button>
-        {message ? <p style={{ color: '#1db954', textAlign: 'left' }}>{message}</p> : null}
-        {error ? <p style={{ color: '#ff6b6b', textAlign: 'left' }}>{error}</p> : null}
+  const setValue = (key, v) =>
+    setDraft(
+      key === 'discovery'
+        ? { ...draft, discovery: v }
+        : { ...draft, playlistOptions: { ...draft.playlistOptions, [key]: v } }
+    );
 
-        <div style={box}>
-          <p style={small}>
-            Shows what today&apos;s playlist would contain and why, without
-            touching Spotify or your history. Recommendations change a little
-            from run to run, so a comparison runs both versions from the same
-            seed songs.
-          </p>
-          <label>
-            Playlist:{' '}
-            <select
-              value={profileId}
-              disabled={!!busy}
-              onChange={(e) => {
-                setProfileId(e.target.value);
-                setDraft(profileSettings(state, e.target.value));
-                setResult(null);
-              }}
-            >
-              <option value="main">Discover Daily</option>
-              {(state.extraPlaylists || []).map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
-          </label>{' '}
-          <button style={smallBtn} disabled={!!busy} onClick={doPreview}>
-            {busy === 'preview' ? 'Working…' : "Preview today's playlist"}
-          </button>
-          {busy === 'preview' || busy === 'compare' ? (
-            <p style={{ ...small, marginTop: 8 }}>
-              <CircularProgress size={14} style={{ color: '#1db954', marginRight: 8, verticalAlign: 'middle' }} />
-              {progress || 'Gestartet'} (can take a few minutes)
-            </p>
-          ) : null}
-        </div>
-
-        <div style={box}>
-          <h4>Try changes</h4>
-          <p style={small}>Move sliders, then compare. Nothing is saved until you press Apply.</p>
-          {[...SLIDER_ORDER, 'discovery'].map((key) => {
-            const isDisc = key === 'discovery';
-            const value = isDisc ? draft.discovery : draft.playlistOptions[key];
-            const before = isDisc ? cur.discovery : cur.playlistOptions[key];
-            const changed = JSON.stringify(value) !== JSON.stringify(before);
-            return (
-              <div key={key} style={{ marginBottom: 6 }}>
-                <strong style={{ color: changed ? '#1db954' : '#fff' }}>
-                  {SLIDER_INFO[key].title}
-                  {changed ? ` (was ${Array.isArray(before) ? before.join('–') : before})` : ''}
-                </strong>
-                <Slider
-                  value={value}
-                  min={0}
-                  max={100}
-                  valueLabelDisplay="auto"
-                  style={{ color: '#1db954' }}
-                  onChange={(e, v) =>
-                    setDraft(
-                      isDisc
-                        ? { ...draft, discovery: v }
-                        : { ...draft, playlistOptions: { ...draft.playlistOptions, [key]: v } }
-                    )
-                  }
-                />
-                <SliderInfo name={key} part="ends" />
-              </div>
-            );
-          })}
-          <button style={smallBtn} disabled={!!busy || !dirty} onClick={doCompare}>
-            {busy === 'compare' ? 'Comparing…' : 'Compare with current settings'}
-          </button>
-          <button style={smallBtn} disabled={!!busy || !dirty} onClick={doApply}>
-            Apply these settings
-          </button>
-          <button
-            style={{ ...smallBtn, background: '#3e3e3e' }}
-            disabled={!!busy || !dirty}
-            onClick={() => setDraft(cur)}
+  const sidebar = (
+    <aside className="dd-split-side">
+      <Card
+        title="Settings"
+        footer={(
+          <div className="dd-btn-row">
+            <Button variant="primary" disabled={!!busy || !dirty} onClick={doCompare}>
+              {busy === 'compare' ? 'Comparing…' : 'Compare'}
+            </Button>
+            <Button disabled={!!busy || !dirty} onClick={doApply}>Apply</Button>
+            <Button variant="ghost" disabled={!!busy || !dirty} onClick={() => setDraft(cur)}>Reset</Button>
+          </div>
+        )}
+      >
+        <Field label="Playlist">
+          <select
+            className="dd-select"
+            value={profileId}
+            disabled={!!busy}
+            onChange={(e) => {
+              setProfileId(e.target.value);
+              setDraft(profileSettings(state, e.target.value));
+              setResult(null);
+            }}
           >
-            Reset
-          </button>
+            <option value="main">Discover Daily</option>
+            {(state.extraPlaylists || []).map((e) => (
+              <option key={e.id} value={e.id}>{e.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Check
+          checked={live}
+          onChange={setLive}
+          title="Update automatically"
+          desc="Compares again when you let go of a slider. Both versions start from the same seed songs."
+        />
+        {[...SLIDER_ORDER, 'discovery'].map((key) => (
+          <RangeField
+            key={key}
+            name={key}
+            compact
+            value={key === 'discovery' ? draft.discovery : draft.playlistOptions[key]}
+            before={key === 'discovery' ? cur.discovery : cur.playlistOptions[key]}
+            onChange={(v) => setValue(key, v)}
+            onCommit={() => setPending(true)}
+          />
+        ))}
+      </Card>
+    </aside>
+  );
+
+  let results;
+  if (working) {
+    results = (
+      <Card>
+        <div className="dd-working" role="status">
+          <span className="dd-pulse" />
+          <span>{progress || 'Starting'}… This can take a few minutes.</span>
         </div>
-
-        {result ? (
-          <>
-            {result.diff ? (
-              <div style={box}>
-                <h4>What the change does</h4>
-                <p>
-                  <span style={{ color: '#1db954' }}>{result.diff.added.length} {result.diff.added.length === 1 ? 'song comes' : 'songs come'} in</span>,{' '}
-                  <span style={{ color: '#ff6b6b' }}>{result.diff.removed.length} drop out</span>,{' '}
-                  {result.diff.kept} stay.
-                </p>
-                {result.diff.removed.length ? (
-                  <>
-                    <h5>Would drop out</h5>
-                    {result.diff.removed.map((t) => (
-                      <TrackRow key={t.id} t={t} mark="removed" />
-                    ))}
-                  </>
-                ) : null}
-              </div>
+        <SkeletonTracks rows={8} />
+      </Card>
+    );
+  } else if (!result) {
+    results = (
+      <Card>
+        <Empty>
+          <p>Run a preview to see today&apos;s songs with their covers and why each one was picked.</p>
+          <Button variant="primary" onClick={doPreview}>Preview today&apos;s playlist</Button>
+        </Empty>
+      </Card>
+    );
+  } else {
+    results = (
+      <>
+        {result.diff ? (
+          <Card title="What the change does">
+            <div className="dd-diff">
+              <Tag color="green">+{result.diff.added.length} in</Tag>
+              <Tag color="red">−{result.diff.removed.length} out</Tag>
+              <Tag>{result.diff.kept} stay</Tag>
+            </div>
+            {result.diff.removed.length ? (
+              <>
+                <h3 className="dd-subhead">Would drop out</h3>
+                <ul className="dd-tracks">
+                  {result.diff.removed.map((t) => (
+                    <TrackItem key={t.id} t={t} mark="removed" tags={trackTags(t)} why={t.reasons} />
+                  ))}
+                </ul>
+              </>
             ) : null}
+          </Card>
+        ) : null}
 
-            <div style={box}>
-              <h4>
-                {result.diff ? 'Playlist with your changes' : 'Today\'s playlist'} ({view.tracks.length} songs)
-              </h4>
-              <p style={small}>
-                Seeds: {result.seeds.map((s) => `${s.name} (${(s.artists || []).map((a) => a.name).join(', ')})`).join(' · ') || 'none'}
-                {' · '}{view.candidateCount} candidates checked. Click a song to see why.
-              </p>
-              {view.tracks.map((t) => (
-                <TrackRow key={t.id} t={t} mark={addedIds.has(t.id) ? 'added' : removedIds.has(t.id) ? 'removed' : null} />
+        <Card
+          title={`${result.diff ? 'With your changes' : "Today's playlist"} · ${view.tracks.length} songs`}
+          actions={<Button size="sm" disabled={!!busy} onClick={doPreview}>Run again</Button>}
+        >
+          {(result.seeds || []).length ? (
+            <div className="dd-seedrow">
+              <span className="dd-help">Based on</span>
+              {result.seeds.map((s) => (
+                <span key={s.id} className="dd-seedrow-item" title={`${s.name} · ${artistNames(s)}`}>
+                  <Cover src={s.image} size={32} />
+                  <span>{s.name}</span>
+                </span>
               ))}
             </div>
+          ) : null}
+          <Help>{view.candidateCount} candidates checked. Open ▾ on a song to see why it was picked.</Help>
+          <ul className="dd-tracks">
+            {view.tracks.map((t) => (
+              <TrackItem
+                key={t.id}
+                t={t}
+                tags={trackTags(t)}
+                why={t.reasons}
+                mark={addedIds.has(t.id) ? 'added' : removedIds.has(t.id) ? 'removed' : undefined}
+              />
+            ))}
+          </ul>
+        </Card>
 
-            {view.blocked.length ? (
-              <div style={box}>
-                <h4>Kept out ({view.blocked.length})</h4>
-                {view.blocked.map((t) => (
-                  <div key={t.id} style={small}>
-                    {t.name} — {(t.artists || []).map((a) => a.name).join(', ')}: {t.reason}
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </>
+        {view.blocked.length ? (
+          <Card title={`Kept out · ${view.blocked.length}`}>
+            <ul className="dd-tracks">
+              {view.blocked.map((t) => (
+                <TrackItem key={t.id} t={t} sub={`${artistNames(t)} · ${t.reason}`} />
+              ))}
+            </ul>
+          </Card>
         ) : null}
+      </>
+    );
+  }
+
+  return (
+    <Shell title="Preview" lead={lead} width={1180} message={message} error={error}>
+      <div className="dd-split">
+        {sidebar}
+        <div className="dd-split-main">{results}</div>
       </div>
-    </div>
+    </Shell>
   );
 }

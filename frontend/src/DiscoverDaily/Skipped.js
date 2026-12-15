@@ -1,31 +1,25 @@
-/* eslint-disable react/button-has-type */
 import React, { useEffect, useState } from 'react';
-import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
+import {
+  Button, Card, Empty, Help, SkeletonTracks, Tag, TrackItem, artistNames, fmtDate,
+} from '../components/ui';
+
+import Shell from './Shell';
 
 import './discoverDaily.scss';
 
-const box = {
-  background: '#181818',
-  borderRadius: 8,
-  padding: '16px 20px',
-  marginBottom: 16,
-  color: '#fff',
-  textAlign: 'left',
-};
-const small = { color: '#b3b3b3', fontSize: 13 };
 const PAGE = 50;
 
 const KIND_LABEL = {
-  blocked_artist: 'Gesperrter Künstler',
-  ai: 'KI-Verdacht',
+  blocked_artist: 'Blocked artist',
+  ai: 'Possibly AI',
   genre: 'Genre',
-  audiobook: 'Hörbuch',
-  length: 'Zu lang',
-  taste: 'Oft übersprungen',
-  known_artist: 'Bekannter Künstler',
-  thumbs_down: 'Daumen runter',
-  other: 'Sonstiges',
+  audiobook: 'Audiobook',
+  length: 'Too long',
+  taste: 'Often skipped',
+  known_artist: 'Known artist',
+  thumbs_down: 'Thumbs down',
+  other: 'Other',
 };
 
 export default function DiscoverDailySkipped() {
@@ -52,98 +46,68 @@ export default function DiscoverDailySkipped() {
       .catch((e) => setError(e.message));
   }, [user, kind, offset]);
 
-  const chip = (key, label, n) => (
+  const counts = (data && data.counts) || {};
+  const all = Object.values(counts).reduce((a, b) => a + b, 0);
+  const filter = (key, label, n) => (
     <button
-      key={key}
+      key={key || 'all'}
+      type="button"
+      className="dd-filterchip"
+      aria-pressed={kind === key}
       onClick={() => {
         setOffset(0);
         setKind(key);
       }}
-      style={{
-        background: kind === key ? '#1db954' : '#333',
-        border: 'none',
-        borderRadius: 12,
-        color: '#fff',
-        padding: '2px 12px',
-        fontSize: 13,
-        marginRight: 6,
-        marginBottom: 6,
-        cursor: 'pointer',
-      }}
     >
       {label}
-      {n !== undefined ? ` (${n})` : ''}
+      {n !== undefined ? <span className="dd-tab-count">{n}</span> : null}
     </button>
   );
 
-  const counts = (data && data.counts) || {};
-  const all = Object.values(counts).reduce((a, b) => a + b, 0);
-
   return (
-    <div className="DiscoverDailyMain" style={{ padding: '30px 5vw', overflowY: 'auto', height: '100vh' }}>
-      <div style={{ maxWidth: 900, margin: '0 auto' }}>
-        <h2 style={{ color: '#fff', textAlign: 'left' }}>Übersprungen</h2>
-        <button
-          className="btn btn-primary spotify-button"
-          onClick={() => {
-            window.location = `${window.location.origin}/filters`;
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          Zurück
-        </button>
-        {error ? <p style={{ color: '#ff6b6b', textAlign: 'left' }}>{error}</p> : null}
-        <div style={box}>
-          <p style={small}>
-            Songs, die bei den letzten Updates aussortiert wurden, mit Grund (max. {(data && data.cap) || 2000}).
-          </p>
-          <div>
-            {chip('', 'Alle', data ? all : undefined)}
-            {Object.keys(counts).map((k) => chip(k, KIND_LABEL[k] || k, counts[k]))}
+    <Shell title="Skipped" lead="Songs an update left out, and why." error={error}>
+      <Card>
+        <div className="dd-chips" role="group" aria-label="Filter by reason">
+          {filter('', 'All', data ? all : undefined)}
+          {Object.keys(counts).map((k) => filter(k, KIND_LABEL[k] || k, counts[k]))}
+        </div>
+        <Help>The last {(data && data.cap) || 2000} skipped songs are kept.</Help>
+
+        {!data && !error ? <SkeletonTracks rows={8} cover={false} /> : null}
+        {data && data.items.length === 0 ? (
+          <Empty>Nothing skipped yet. When an update leaves songs out, they show up here with the reason.</Empty>
+        ) : null}
+        {data && data.items.length ? (
+          <ul className="dd-tracks">
+            {data.items.map((t) => (
+              <TrackItem
+                key={`${t.trackId}-${t.reason}-${t.at}`}
+                cover={false}
+                t={{ ...t, id: t.trackId }}
+                sub={`${artistNames(t)} · ${fmtDate(t.at)}`}
+                tags={[
+                  <Tag key="k" color="red">{KIND_LABEL[t.kind] || t.kind}</Tag>,
+                  t.reason ? <span key="r" className="dd-muted">{t.reason}</span> : null,
+                ]}
+              />
+            ))}
+          </ul>
+        ) : null}
+
+        {data && data.total > PAGE ? (
+          <div className="dd-btn-row" style={{ marginTop: 'var(--dd-s4)' }}>
+            <Button size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
+              Previous
+            </Button>
+            <Button size="sm" disabled={offset + PAGE >= data.total} onClick={() => setOffset(offset + PAGE)}>
+              Next
+            </Button>
+            <span className="dd-muted">
+              {`${offset + 1}–${Math.min(offset + PAGE, data.total)} of ${data.total}`}
+            </span>
           </div>
-        </div>
-        <div style={box}>
-          {!data ? <CircularProgress /> : null}
-          {data && data.items.length === 0 ? <p style={small}>Nichts übersprungen.</p> : null}
-          {data
-            ? data.items.map((t) => (
-                <div key={`${t.trackId}-${t.reason}`} style={{ padding: '6px 0', borderBottom: '1px solid #262626', fontSize: 14 }}>
-                  {t.name || t.trackId}{' '}
-                  <span style={small}>{(t.artists || []).map((a) => a.name).join(', ')}</span>
-                  <div>
-                    <span style={{ background: '#5e1b1b', borderRadius: 10, padding: '0 8px', fontSize: 12, marginRight: 6 }}>
-                      {KIND_LABEL[t.kind] || t.kind}
-                    </span>
-                    <span style={small}>
-                      {t.reason} · {new Date(t.at).toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-              ))
-            : null}
-          {data ? (
-            <div style={{ marginTop: 12 }}>
-              <button
-                className="btn btn-primary spotify-button"
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - PAGE))}
-              >
-                Zurück
-              </button>{' '}
-              <button
-                className="btn btn-primary spotify-button"
-                disabled={offset + PAGE >= data.total}
-                onClick={() => setOffset(offset + PAGE)}
-              >
-                Weiter
-              </button>{' '}
-              <span style={small}>
-                {data.total ? `${offset + 1}–${Math.min(offset + PAGE, data.total)} von ${data.total}` : ''}
-              </span>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </div>
+        ) : null}
+      </Card>
+    </Shell>
   );
 }

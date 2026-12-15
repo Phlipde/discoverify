@@ -6,20 +6,20 @@ const { getDb } = require('./db');
 const secretBox = require('./secretBox');
 
 const DEFS = [
-  { key: 'CRON_SCHEDULE', group: 'Zeitplan', label: 'Cron-Zeitplan (6 Felder)', placeholder: '00 00 06 * * *' },
-  { key: 'TZ', group: 'Zeitplan', label: 'Zeitzone', placeholder: 'Europe/Berlin' },
-  { key: 'LASTFM_API_KEY', group: 'Quellen', label: 'Last.fm API-Key (Pro nötig)', secret: true },
-  { key: 'ALLOWED_SPOTIFY_USERS', group: 'Zugang', label: 'Erlaubte Spotify-User (Komma, leer = alle)' },
-  { key: 'NTFY_URL', group: 'Alerts', label: 'ntfy-URL' },
-  { key: 'TELEGRAM_BOT_TOKEN', group: 'Alerts', label: 'Telegram Bot-Token', secret: true },
-  { key: 'TELEGRAM_CHAT_ID', group: 'Alerts', label: 'Telegram Chat-ID' },
-  { key: 'WEBHOOK_URL', group: 'Alerts', label: 'Webhook-URL', secret: true },
-  { key: 'SMTP_HOST', group: 'Wochenmail', label: 'SMTP-Host' },
-  { key: 'SMTP_PORT', group: 'Wochenmail', label: 'SMTP-Port', placeholder: '587' },
-  { key: 'SMTP_SECURE', group: 'Wochenmail', label: 'SMTP SSL (true/false)', placeholder: 'false' },
-  { key: 'SMTP_USER', group: 'Wochenmail', label: 'SMTP-Benutzer' },
-  { key: 'SMTP_PASS', group: 'Wochenmail', label: 'SMTP-Passwort', secret: true },
-  { key: 'MAIL_FROM', group: 'Wochenmail', label: 'Absender' },
+  { key: 'CRON_SCHEDULE', group: 'Schedule', label: 'Cron schedule (6 fields)', placeholder: '00 00 06 * * *' },
+  { key: 'TZ', group: 'Schedule', label: 'Time zone', placeholder: 'Europe/Berlin' },
+  { key: 'LASTFM_API_KEY', group: 'Sources', label: 'Last.fm API key (needs Pro)', secret: true },
+  { key: 'ALLOWED_SPOTIFY_USERS', group: 'Access', label: 'Allowed Spotify users (comma separated, empty = everyone)' },
+  { key: 'NTFY_URL', group: 'Alerts', label: 'ntfy URL' },
+  { key: 'TELEGRAM_BOT_TOKEN', group: 'Alerts', label: 'Telegram bot token', secret: true },
+  { key: 'TELEGRAM_CHAT_ID', group: 'Alerts', label: 'Telegram chat ID' },
+  { key: 'WEBHOOK_URL', group: 'Alerts', label: 'Webhook URL', secret: true },
+  { key: 'SMTP_HOST', group: 'Weekly mail', label: 'SMTP host' },
+  { key: 'SMTP_PORT', group: 'Weekly mail', label: 'SMTP port', placeholder: '587' },
+  { key: 'SMTP_SECURE', group: 'Weekly mail', label: 'SMTP SSL (true/false)', placeholder: 'false' },
+  { key: 'SMTP_USER', group: 'Weekly mail', label: 'SMTP user' },
+  { key: 'SMTP_PASS', group: 'Weekly mail', label: 'SMTP password', secret: true },
+  { key: 'MAIL_FROM', group: 'Weekly mail', label: 'Sender address' },
 ];
 const BY_KEY = new Map(DEFS.map((d) => [d.key, d]));
 
