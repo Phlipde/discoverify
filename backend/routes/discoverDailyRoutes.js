@@ -13,6 +13,7 @@ const { verifyRatingToken } = require('../helpers/ratingToken');
 const historyStore = require('../helpers/historyStore');
 const { testListenbrainz, lbConfig } = require('../helpers/similarSources');
 const jobs = require('../helpers/jobs');
+const gemini = require('../helpers/gemini');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 
@@ -383,6 +384,7 @@ router.post(
   filterRoute(async (userId) => ({
     ...UserController.filterState(await UserController.getUser(userId)),
     isAdmin: isAdminId(userId),
+    geminiConfigured: gemini.configured(),
   }))
 );
 
@@ -391,6 +393,18 @@ router.post(
   filterRoute((userId, body) =>
     UserController.updateFilters(userId, body.filters)
   )
+);
+
+router.post(
+  '/explainTracks',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    const profile = body.profileId && body.profileId !== 'main'
+      ? (user.extraPlaylists || []).find((e) => e.id === body.profileId)
+      : null;
+    const tracks = (profile ? profile.recentTracks : user.recentTracks) || [];
+    return { explanations: await gemini.explainTracks(user, tracks) };
+  })
 );
 
 router.post(

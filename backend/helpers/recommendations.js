@@ -310,6 +310,17 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
   // that signal away. Only the Last.fm tail stays in arrival order.
   ids = ids.slice(0, MAX_CANDIDATES);
 
+  // Gemini curator (opt-in per user): extra picks on top of the other sources
+  const gc = extra.user && extra.user.features && extra.user.features.geminiCurator;
+  if (gc && gc.enabled) {
+    const picked = await require('./geminiCurator').curate(extra.user, accessToken, gc.count);
+    const have = new Set(ids);
+    const fresh = picked.filter((id) => !have.has(id) && !seedSet.has(id));
+    if (extra.explain) fresh.forEach((id) => extra.explain.set(id, { source: 'gemini' }));
+    source.gemini = fresh.length;
+    ids = ids.concat(fresh);
+  }
+
   const tracks = await loadTracks(ids, accessToken);
 
   // Prefer tracks inside the user's popularity range when Spotify still
@@ -338,5 +349,6 @@ module.exports = {
   loadTracks,
   reccoBeatsUrl,
   tracksForArtists,
+  searchTrack,
   spotifyIdFromHref,
 };

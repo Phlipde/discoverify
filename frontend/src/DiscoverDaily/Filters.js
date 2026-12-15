@@ -4,6 +4,7 @@ import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
 import LocaleExtras from './LocaleExtras';
 import DeepCutsSetting from './DeepCutsSetting';
+import GeminiCurator from './GeminiCurator';
 import SourcingEditor from '../components/SourcingEditor';
 import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
 import {
@@ -111,6 +112,7 @@ export default function DiscoverDailyFilters() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState(() => (window.location.hash || '#playlist').slice(1));
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState({});
   const [lb, setLb] = useState({ username: '', token: '', useAsSeed: false });
 
   const apply = (s) => {
@@ -355,6 +357,12 @@ export default function DiscoverDailyFilters() {
     }, `"Discover Daily Bonus" now has songs like "${t.name}".`);
 
 
+  const explain = () =>
+    run(async () => {
+      const res = await DiscoverDailyHelper.explainTracks(user.userId, user.refreshToken, 'main');
+      setWhy(res.explanations || {});
+    }, 'Open the arrow next to a song to read why it fits.');
+
   const blockedIds = new Set(filters.blockedArtists.map((a) => a.id));
   const filtersDirty = JSON.stringify(filters) !== JSON.stringify(state.filters);
   const ratings = state.ratings || {};
@@ -365,6 +373,7 @@ export default function DiscoverDailyFilters() {
       <TrackItem
         key={t.id}
         t={t}
+        why={why[t.id] ? [why[t.id]] : undefined}
         sub={(
           <>
             {t.artists.map((a, i) => (
@@ -751,6 +760,8 @@ export default function DiscoverDailyFilters() {
             </div>
           </Card>
 
+          <GeminiCurator state={state} busy={busy} setFeature={setFeature} />
+
           <Card title="Archive">
             <Help>
               Collects your Discover Daily songs in a separate playlist, so
@@ -867,6 +878,14 @@ export default function DiscoverDailyFilters() {
               </>
             ) : null}
           </Help>
+          {state.geminiConfigured && state.recentTracks.length ? (
+            <p>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={explain}>
+                Explain with Gemini
+              </Button>{' '}
+              <span className="dd-help">Sends these song titles, artists and your thumbs to Google Gemini.</span>
+            </p>
+          ) : null}
           {state.recentTracks.length === 0 ? (
             <Empty>Nothing yet. This fills after the next update.</Empty>
           ) : (
