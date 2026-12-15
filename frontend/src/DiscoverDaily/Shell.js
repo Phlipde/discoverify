@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import CircularProgress from '@material-ui/core/CircularProgress';
+import { SkeletonPage } from '../components/ui';
 
 import './discoverDaily.scss';
 
@@ -65,9 +65,7 @@ export default function Shell({
         </header>
         {error ? <div className="dd-notice err" role="alert">{error}</div> : null}
         {loading ? (
-          <div className="dd-center" role="status" aria-label="Loading">
-            <CircularProgress className="loadingCircle" />
-          </div>
+          <SkeletonPage />
         ) : children}
         <footer className="dd-footer">
           Song data and artwork from Spotify. Song titles open in Spotify.

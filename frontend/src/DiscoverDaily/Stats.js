@@ -121,6 +121,60 @@ function Weeks({ weeks }) {
   );
 }
 
+// Like rate per week as a line; weeks without suggestions leave a gap.
+function RateCurve({ weeks }) {
+  const W = 320;
+  const H = 120;
+  const pad = { l: 30, r: 12, t: 12, b: 22 };
+  const pts = weeks.map((w, i) => ({
+    x: pad.l + (i * (W - pad.l - pad.r)) / Math.max(1, weeks.length - 1),
+    rate: w.suggested ? (w.rate !== undefined ? w.rate : Math.round((100 * w.liked) / w.suggested)) : null,
+    w,
+  }));
+  const vals = pts.filter((p) => p.rate !== null).map((p) => p.rate);
+  if (vals.length < 2) return <p className="dd-muted">Needs two weeks with suggestions.</p>;
+  const top = Math.max(20, Math.ceil(Math.max(...vals) / 10) * 10);
+  const y = (r) => pad.t + (H - pad.t - pad.b) * (1 - r / top);
+  const segs = [];
+  let cur = [];
+  pts.forEach((p) => {
+    if (p.rate === null) {
+      if (cur.length) segs.push(cur);
+      cur = [];
+    } else cur.push(p);
+  });
+  if (cur.length) segs.push(cur);
+  const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  const last = vals[vals.length - 1];
+  return (
+    <figure className="dd-curve">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Like rate per week, latest ${last}%, average ${avg}%`}>
+        {[0, top / 2, top].map((g) => (
+          <g key={g}>
+            <line x1={pad.l} x2={W - pad.r} y1={y(g)} y2={y(g)} className="grid" />
+            <text x={pad.l - 6} y={y(g) + 4} textAnchor="end">{g}%</text>
+          </g>
+        ))}
+        <line x1={pad.l} x2={W - pad.r} y1={y(avg)} y2={y(avg)} className="avg" />
+        {segs.map((sg) => (
+          <polyline key={sg[0].x} points={sg.map((p) => `${p.x},${y(p.rate)}`).join(' ')} className="line" />
+        ))}
+        {pts.filter((p) => p.rate !== null).map((p) => (
+          <circle key={p.x} cx={p.x} cy={y(p.rate)} r="3.5" className="dot">
+            <title>{`${fmtDay(p.w.start)}: ${p.rate}% (${p.w.liked} of ${p.w.suggested})`}</title>
+          </circle>
+        ))}
+        {pts.map((p, i) => (i % 2 === weeks.length % 2 ? null : (
+          <text key={`l${p.x}`} x={p.x} y={H - 6} textAnchor="middle">{fmtDay(p.w.start)}</text>
+        )))}
+      </svg>
+      <figcaption className="dd-muted">
+        Latest week <strong>{last}%</strong> · average {avg}% (dashed line)
+      </figcaption>
+    </figure>
+  );
+}
+
 function ScoreList({ items, empty }) {
   if (!items.length) return <p className="dd-muted">{empty}</p>;
   return (
@@ -166,8 +220,10 @@ export default function DiscoverDailyStats() {
       {stats.total === 0 ? <Card><Empty>Nothing suggested yet. Stats fill up after the first updates.</Empty></Card> : null}
 
       <div className="dd-grid-2">
-        <Card title="Last 8 weeks">
-          <Help>Green: songs you saved to your library. Grey: the rest.</Help>
+        <Card title="Like rate over time">
+          <RateCurve weeks={stats.weeks} />
+          <h3 className="dd-subhead">Songs per week</h3>
+          <Help>Green: saved to your library. Grey: the rest.</Help>
           <Weeks weeks={stats.weeks} />
         </Card>
         <Card title="Artists you liked most">

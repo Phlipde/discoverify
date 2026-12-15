@@ -1,13 +1,12 @@
 /* eslint-disable camelcase */
 /* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
-import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import PlaylistPicker from '../components/PlaylistPicker';
 import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
 import {
-  Button, Card, Help, Notice, RangeField,
+  Button, Card, Help, Notice, RangeField, SkeletonTracks,
 } from '../components/ui';
 
 import './discoverDaily.scss';
@@ -177,7 +176,7 @@ export default function DiscoverDailySetup() {
           <Card>
             <Help>The chosen playlist is completely replaced on every update.</Help>
             {playlists === null ? (
-              <CircularProgress size={24} style={{ color: 'var(--dd-accent)' }} />
+              <SkeletonTracks rows={4} />
             ) : (
               <PlaylistPicker
                 playlists={playlists}

@@ -832,3 +832,30 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 
 .dd-seed .dd-btn-row { flex-wrap: nowrap; gap: var(--dd-s1); }
 .dd-seed-label { display: flex; flex-direction: column; min-width: 0; }
+
+// ---- Skeleton loaders ------------------------------------------------------
+.dd-skel {
+    display: block;
+    max-width: 100%;
+    margin: 6px 0;
+    border-radius: 6px;
+    background: linear-gradient(100deg, var(--dd-surface-2) 30%, var(--dd-surface-3) 50%, var(--dd-surface-2) 70%);
+    background-size: 300% 100%;
+    animation: dd-shimmer 1.6s ease-in-out infinite;
+}
+.dd-skel-cover { width: 48px; height: 48px; margin: 0; border-radius: var(--dd-r-cover-sm); }
+@media (prefers-reduced-motion: reduce) { .dd-skel { animation: none; } }
+.dd-pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--dd-accent); animation: dd-pulse 1.2s ease-in-out infinite; }
+@keyframes dd-pulse { 50% { opacity: .3; transform: scale(.8); } }
+
+.dd-curve {
+    margin: 0 0 var(--dd-s4);
+    svg { width: 100%; height: auto; display: block; overflow: visible; }
+    text { fill: var(--dd-muted); font-size: 9px; font-family: var(--dd-font); }
+    .grid { stroke: var(--dd-border); stroke-width: 1; }
+    .avg { stroke: var(--dd-muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
+    .line { fill: none; stroke: var(--dd-accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+    .dot { fill: var(--dd-bg); stroke: var(--dd-accent); stroke-width: 2; }
+    figcaption { margin-top: var(--dd-s1); font-size: var(--dd-fs-sm); }
+    figcaption strong { color: var(--dd-text); }
+}

@@ -1,10 +1,9 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
-import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { SLIDER_ORDER } from '../helpers/sliderInfo';
 import {
-  Button, Card, Cover, Empty, Field, Help, RangeField, Tag, TrackItem, artistNames,
+  Button, Card, Check, Cover, Empty, Field, Help, RangeField, SkeletonTracks, Tag, TrackItem, artistNames,
 } from '../components/ui';
 
 import Shell from './Shell';
@@ -38,6 +37,8 @@ export default function DiscoverDailyPreview() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [progress, setProgress] = useState('');
+  const [live, setLive] = useState(true);
+  const [pending, setPending] = useState(false);
 
   const profileSettings = (s, id) => {
     if (!s) return null;
@@ -100,6 +101,18 @@ export default function DiscoverDailyPreview() {
       const res = await DiscoverDailyHelper.runPreview(user.userId, user.refreshToken, profileId, o, setProgress);
       setResult(res.preview);
     });
+
+  // Live preview: after a slider is let go, compare again once nothing else
+  // runs. Several quick changes collapse into one run.
+  useEffect(() => {
+    if (!live || !pending || busy || !state || !draft) return undefined;
+    const t = setTimeout(() => {
+      setPending(false);
+      if (changes()) doCompare();
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, pending, busy, draft]);
 
   const doApply = () =>
     run('apply', async () => {
@@ -178,7 +191,12 @@ export default function DiscoverDailyPreview() {
             ))}
           </select>
         </Field>
-        <Help>Move a slider, then Compare. Both versions start from the same seed songs.</Help>
+        <Check
+          checked={live}
+          onChange={setLive}
+          title="Update automatically"
+          desc="Compares again when you let go of a slider. Both versions start from the same seed songs."
+        />
         {[...SLIDER_ORDER, 'discovery'].map((key) => (
           <RangeField
             key={key}
@@ -186,8 +204,8 @@ export default function DiscoverDailyPreview() {
             compact
             value={key === 'discovery' ? draft.discovery : draft.playlistOptions[key]}
             before={key === 'discovery' ? cur.discovery : cur.playlistOptions[key]}
-            disabled={!!busy}
             onChange={(v) => setValue(key, v)}
+            onCommit={() => setPending(true)}
           />
         ))}
       </Card>
@@ -199,9 +217,10 @@ export default function DiscoverDailyPreview() {
     results = (
       <Card>
         <div className="dd-working" role="status">
-          <CircularProgress size={18} style={{ color: 'var(--dd-accent)' }} />
+          <span className="dd-pulse" />
           <span>{progress || 'Starting'}… This can take a few minutes.</span>
         </div>
+        <SkeletonTracks rows={8} />
       </Card>
     );
   } else if (!result) {

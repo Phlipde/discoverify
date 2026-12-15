@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import CircularProgress from '@material-ui/core/CircularProgress';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import {
-  Button, Card, Empty, Help, Tag, TrackItem, artistNames, fmtDate,
+  Button, Card, Empty, Help, SkeletonTracks, Tag, TrackItem, artistNames, fmtDate,
 } from '../components/ui';
 
 import Shell from './Shell';
@@ -74,7 +73,7 @@ export default function DiscoverDailySkipped() {
         </div>
         <Help>The last {(data && data.cap) || 2000} skipped songs are kept.</Help>
 
-        {!data && !error ? <CircularProgress size={22} style={{ color: 'var(--dd-accent)' }} /> : null}
+        {!data && !error ? <SkeletonTracks rows={8} cover={false} /> : null}
         {data && data.items.length === 0 ? (
           <Empty>Nothing skipped yet. When an update leaves songs out, they show up here with the reason.</Empty>
         ) : null}

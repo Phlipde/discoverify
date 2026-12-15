@@ -3,11 +3,11 @@
 /* eslint-disable react/destructuring-assignment */
 import React, { Component } from 'react';
 import { Link } from 'react-router-dom';
-import CircularProgress from '@material-ui/core/CircularProgress';
 import SpotifyHelper, { getRedirectUri } from '../helpers/SpotifyHelper';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { images } from './images';
 import CoverStrips from '../components/CoverStrips';
+import { SkeletonLine } from '../components/ui';
 
 import './discoverDaily.scss';
 
@@ -223,8 +223,10 @@ class DiscoverDaily extends Component {
     let content;
     if (this.state.loading) {
       content = (
-        <div role="status" aria-label="Loading">
-          <CircularProgress className="loadingCircle" />
+        <div role="status" aria-label="Loading" className="dd-status">
+          <SkeletonLine width="45%" height={16} />
+          <SkeletonLine width="90%" />
+          <SkeletonLine width="70%" />
         </div>
       );
     } else if (this.state.user) {

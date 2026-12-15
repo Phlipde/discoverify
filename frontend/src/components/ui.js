@@ -204,7 +204,7 @@ const showValue = (v) => (Array.isArray(v) ? `${v[0]}–${v[1]}` : `${v}`);
 // Range or single-value slider with title, current value, what it measures
 // and what its ends mean.
 export function RangeField({
-  name, value, onChange, before, minGap = 0, disabled, compact,
+  name, value, onChange, onCommit, before, minGap = 0, disabled, compact,
 }) {
   const info = SLIDER_INFO[name] || { title: name };
   const changed = before !== undefined && JSON.stringify(before) !== JSON.stringify(value);
@@ -230,6 +230,7 @@ export function RangeField({
         valueLabelDisplay="auto"
         aria-labelledby={`range-${name}`}
         onChange={handle}
+        onChangeCommitted={onCommit ? (e, v) => onCommit(v) : undefined}
       />
       {info.low ? (
         <div className="dd-range-ends">
@@ -237,6 +238,45 @@ export function RangeField({
           <span>{info.high}</span>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// Placeholders shown while data loads, shaped like what will appear.
+export function SkeletonLine({ width = '100%', height = 12 }) {
+  return <span className="dd-skel" style={{ width, height }} />;
+}
+
+export function SkeletonTracks({ rows = 6, cover = true }) {
+  return (
+    <ul className="dd-tracks" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className={`dd-track${cover ? '' : ' nocover'}`}>
+          {cover ? <span className="dd-skel dd-skel-cover" /> : null}
+          <div className="dd-track-main">
+            <SkeletonLine width={`${45 + ((i * 17) % 35)}%`} height={14} />
+            <SkeletonLine width={`${25 + ((i * 11) % 25)}%`} />
+          </div>
+          <span />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function SkeletonPage() {
+  return (
+    <div role="status" aria-label="Loading">
+      {[0, 1].map((c) => (
+        <section key={c} className="dd-card" aria-hidden="true">
+          <SkeletonLine width="30%" height={20} />
+          <div style={{ height: 16 }} />
+          <SkeletonLine width="85%" />
+          <SkeletonLine width="70%" />
+          <div style={{ height: 12 }} />
+          <SkeletonTracks rows={c ? 3 : 4} cover={c === 0} />
+        </section>
+      ))}
     </div>
   );
 }
