@@ -10,7 +10,7 @@ import Shell from './Shell';
 
 import './discoverDaily.scss';
 
-const SOURCE_LABEL = { reccobeats: 'ReccoBeats', lastfm: 'Last.fm', radar: 'Release radar', listenbrainz: 'ListenBrainz' };
+const SOURCE_LABEL = { reccobeats: 'ReccoBeats', lastfm: 'Last.fm', radar: 'Release radar', listenbrainz: 'ListenBrainz', gemini: 'Gemini' };
 const BUCKET_LABEL = { new: 'new', yesterday: 'backfill', older: 'backfill', liked: 'in library' };
 
 // Tags only for what is unusual; "new" is the normal case and needs none.

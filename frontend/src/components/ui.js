@@ -2,9 +2,10 @@
 /* eslint-disable react/button-has-type */
 // Building blocks of the Discoverify design system (styles in
 // DiscoverDaily/ui.scss). Pages compose these instead of inline styles.
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import Slider from '@material-ui/core/Slider';
 import SLIDER_INFO from '../helpers/sliderInfo';
+import SongCardContext from './songCardContext';
 
 export const fmtDate = (v) =>
   v
@@ -155,12 +156,20 @@ export const spotifyTrackUrl = (id) => `https://open.spotify.com/track/${id}`;
 // One song: cover, title (links to Spotify), artists, tags, actions, and an
 // optional "why" list that opens on demand.
 export function TrackItem({
-  t, tags, actions, sub, why, mark, cover = true,
+  t, tags, actions, sub, why, mark, cover = true, onCoverClick,
 }) {
   const [open, setOpen] = useState(false);
+  // opt-in: a prop, or the song card switched on in Shell's SongCardProvider
+  const card = useContext(SongCardContext);
+  const showCard = t.id ? onCoverClick || (card && (() => card.open(t))) : null;
   return (
     <li className={`dd-track${mark ? ` ${mark}` : ''}${cover ? '' : ' nocover'}`}>
-      {cover ? <Cover src={t.image} /> : null}
+      {cover && showCard ? (
+        <button type="button" className="dd-cover-btn" onClick={showCard} aria-label={`Details for ${t.name || 'song'}`} title="Song details">
+          <Cover src={t.image} />
+        </button>
+      ) : null}
+      {cover && !showCard ? <Cover src={t.image} /> : null}
       <div className="dd-track-main">
         <div className="dd-track-title">
           {t.id ? (
@@ -176,6 +185,9 @@ export function TrackItem({
       </div>
       <div className="dd-track-actions">
         {actions}
+        {!cover && showCard ? (
+          <button type="button" className="dd-icon-btn" aria-label={`Details for ${t.name || 'song'}`} title="Song details" onClick={showCard}>ⓘ</button>
+        ) : null}
         {why && why.length ? (
           <button
             className="dd-icon-btn"

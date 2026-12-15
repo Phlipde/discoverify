@@ -959,3 +959,74 @@ html { font-size: 106.25%; }               // 17px
     .dd-linkrow-danger { margin-left: auto; }
     .dd-linkrow-danger:hover { color: var(--dd-danger) !important; }
 }
+
+// ---- Song card (modal) -----------------------------------------------------
+.dd-cover-btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    border-radius: var(--dd-r-cover-sm);
+    line-height: 0;
+    &:focus-visible { outline: 2px solid var(--dd-accent); outline-offset: 2px; }
+    &:hover .dd-cover { filter: brightness(1.15); }
+}
+.dd-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--dd-s4);
+    background: rgba(0, 0, 0, .7);
+}
+.dd-modal {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: var(--dd-s5);
+    background: var(--dd-surface);
+    border: 1px solid var(--dd-border);
+    border-radius: var(--dd-r-card);
+    outline: 0;
+}
+.dd-modal-close { position: absolute; top: var(--dd-s2); right: var(--dd-s2); }
+.dd-songcard-head {
+    display: flex;
+    gap: var(--dd-s4);
+    align-items: flex-end;
+    margin-bottom: var(--dd-s4);
+    padding-right: var(--dd-s6);
+}
+.dd-songcard-title { min-width: 0; h2 { font-size: var(--dd-fs-lg); font-weight: 700; margin: 0 0 var(--dd-s1); overflow-wrap: anywhere; } }
+.dd-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: var(--dd-s3);
+    margin: 0 0 var(--dd-s4);
+    dt { font-size: var(--dd-fs-xs); color: var(--dd-muted); font-weight: 400; }
+    dd { margin: 0; font-size: var(--dd-fs-md); font-weight: 700; overflow-wrap: anywhere; }
+}
+.dd-bars { display: grid; gap: var(--dd-s2); margin-bottom: var(--dd-s2); }
+.dd-bar {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr) 28px;
+    gap: var(--dd-s3);
+    align-items: center;
+    font-size: var(--dd-fs-sm);
+    &-label { color: var(--dd-muted); }
+    &-track { height: 6px; border-radius: var(--dd-r-pill); background: var(--dd-surface-3); overflow: hidden; }
+    &-fill { display: block; height: 100%; background: var(--dd-accent); border-radius: var(--dd-r-pill); }
+    &-value { text-align: right; font-variant-numeric: tabular-nums; }
+}
+.dd-modal-why { padding-left: var(--dd-s4); margin: 0 0 var(--dd-s2); }
+.dd-modal-foot { margin-top: var(--dd-s4); }
+@media (max-width: 600px) {
+    .dd-modal-backdrop { align-items: flex-end; padding: 0; }
+    .dd-modal { max-width: none; max-height: 92%; border-radius: var(--dd-r-card) var(--dd-r-card) 0 0; padding: var(--dd-s4); padding-bottom: calc(var(--dd-s4) + env(safe-area-inset-bottom)); }
+    .dd-songcard-head { flex-direction: column; align-items: flex-start; }
+    .dd-bar { grid-template-columns: 128px minmax(0, 1fr) 28px; }
+}
