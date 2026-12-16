@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import ServerSettings from './ServerSettings';
+import DebugPanel from './DebugPanel';
 import {
   Button, Card, Help, Notice, Tag, fmtDate,
 } from '../components/ui';
@@ -217,6 +218,8 @@ export default function DiscoverDailyAdmin() {
       ) : null}
 
       <ServerSettings me={me} onMessage={setMessage} onError={setError} />
+
+      <DebugPanel me={me} onError={setError} />
     </Shell>
   );
 }

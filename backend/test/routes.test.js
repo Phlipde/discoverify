@@ -1,6 +1,7 @@
 process.env.DB_PATH = ':memory:';
 process.env.SPOTIFY_API_CLIENT_SECRET = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 process.env.ALLOWED_SPOTIFY_USERS = 'me';
+process.env.ADMIN_USERID = 'boss';
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -234,8 +235,10 @@ test('limit errors answer 429 and /admin/usage is admin only', async () => {
 });
 
 test('while Spotify has paused the app, heavy features stop at once with the wait time', async () => {
+  process.env.ADMIN_USERID = 'boss';
   const limiter = require('../helpers/spotifyLimiter');
   limiter._reset();
+  await post('/getUser', { userId: 'boss', accessToken: 'tok-boss' }); // token check cached before the ban
   const nodeFetch = require.cache[require.resolve('node-fetch')].exports;
   let calls = 0;
   require.cache[require.resolve('node-fetch')].exports = async () => {
@@ -246,7 +249,7 @@ test('while Spotify has paused the app, heavy features stop at once with the wai
     await limiter.limitedFetch('https://api.spotify.com/v1/me', {}); // learns the ban
     assert.ok(limiter.status().limited);
     const before = calls;
-    const r = await post('/preview', { userId: 'me', accessToken: 'tok-me' });
+    const r = await post('/preview', { userId: 'boss', accessToken: 'tok-boss' });
     assert.strictEqual(r.status, 429);
     assert.match(r.body.error, /paused this app.*21\.0 hours/);
     const m = await post('/updateNow', { userId: 'me', accessToken: 'tok-me' });
@@ -259,4 +262,17 @@ test('while Spotify has paused the app, heavy features stop at once with the wai
     require.cache[require.resolve('node-fetch')].exports = nodeFetch;
     limiter._reset();
   }
+});
+
+test('preview is hidden from everyone but the admin', async () => {
+  process.env.ADMIN_USERID = 'boss';
+  const r = await post('/preview', { userId: 'me', accessToken: 'tok-me' });
+  assert.strictEqual(r.status, 403);
+});
+
+test('a preview runs at the slow background pace', async () => {
+  const limiter = require('../helpers/spotifyLimiter');
+  assert.strictEqual(typeof limiter.runBackground, 'function');
+  const src = require('fs').readFileSync(require.resolve('../routes/discoverDailyRoutes'), 'utf8');
+  assert.match(src, /limiter\.runBackground\(\(\) =>\s+preview\(/);
 });

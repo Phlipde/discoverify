@@ -124,10 +124,13 @@ function humanWait(sec) {
   return `${(sec / 3600).toFixed(1)} hours`;
 }
 
+let lastRateLimit = null; // { at, retryAfterSec, header } of the latest 429
+
 function note429(res) {
   const header = res.headers && res.headers.get ? res.headers.get('Retry-After') : null;
   const sec = Math.max(1, parseInt(header, 10) || DEFAULT_RETRY_S);
   loadBan();
+  lastRateLimit = { at: Date.now(), retryAfterSec: sec, header: header === null || header === undefined ? null : String(header) };
   blockedUntil = Math.max(blockedUntil, Date.now() + sec * 1000);
   saveBan();
   logger.warn({ event: 'spotify_rate_limited', retryAfterSec: sec }, `Spotify answered 429, pausing all Spotify calls for ${sec}s`);
@@ -191,4 +194,4 @@ async function limitedFetch(url, opts) {
   return blockedResponse();
 }
 
-module.exports = { limitedFetch, status, assertAvailable, humanWait, runBackground, withFeature, configure, _reset: () => { blockedUntil = 0; banLoaded = true; try { banTable().prepare('DELETE FROM spotify_ban').run(); } catch (e) { /* none */ } } };
+module.exports = { limitedFetch, lastRateLimit: () => lastRateLimit, status, assertAvailable, humanWait, runBackground, withFeature, configure, _reset: () => { blockedUntil = 0; banLoaded = true; try { banTable().prepare('DELETE FROM spotify_ban').run(); } catch (e) { /* none */ } } };

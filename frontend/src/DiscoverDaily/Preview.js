@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { SLIDER_ORDER } from '../helpers/sliderInfo';
 import {
-  Button, Card, Check, Cover, Empty, Field, Help, RangeField, SkeletonTracks, Tag, TrackItem, artistNames,
+  Button, Card, Cover, Empty, Field, Help, RangeField, SkeletonTracks, Tag, TrackItem, artistNames,
 } from '../components/ui';
 
 import Shell from './Shell';
@@ -45,8 +45,6 @@ export default function DiscoverDailyPreview() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [progress, setProgress] = useState('');
-  const [live, setLive] = useState(true);
-  const [pending, setPending] = useState(false);
 
   const profileSettings = (s, id) => {
     if (!s) return null;
@@ -59,6 +57,11 @@ export default function DiscoverDailyPreview() {
     const stored = sessionStorage.getItem('discoverDaily_user');
     if (!stored || stored === 'null') {
       window.location = `${window.location.origin}/login`;
+      return;
+    }
+    // Preview runs a whole update (many Spotify requests): admin only.
+    if (sessionStorage.getItem('discoverDaily_isAdmin') !== 'true') {
+      window.location = window.location.origin;
       return;
     }
     const usr = JSON.parse(stored);
@@ -109,18 +112,6 @@ export default function DiscoverDailyPreview() {
       const res = await DiscoverDailyHelper.runPreview(user.userId, user.refreshToken, profileId, o, setProgress);
       setResult(res.preview);
     });
-
-  // Live preview: after a slider is let go, compare again once nothing else
-  // runs. Several quick changes collapse into one run.
-  useEffect(() => {
-    if (!live || !pending || busy || !state || !draft) return undefined;
-    const t = setTimeout(() => {
-      setPending(false);
-      if (changes()) doCompare();
-    }, 700);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, pending, busy, draft]);
 
   const doApply = () =>
     run('apply', async () => {
@@ -174,11 +165,9 @@ export default function DiscoverDailyPreview() {
         title="Settings"
         footer={(
           <div className="dd-btn-row">
-            {live ? null : (
-              <Button disabled={!!busy || !dirty} onClick={doCompare}>
-                {busy === 'compare' ? 'Comparing…' : 'Compare'}
-              </Button>
-            )}
+            <Button disabled={!!busy || !dirty} onClick={doCompare}>
+              {busy === 'compare' ? 'Comparing…' : 'Compare'}
+            </Button>
             <Button variant="primary" disabled={!!busy || !dirty} onClick={doApply}>Apply</Button>
             <Button variant="ghost" disabled={!!busy || !dirty} onClick={() => setDraft(cur)}>Reset</Button>
           </div>
@@ -201,12 +190,6 @@ export default function DiscoverDailyPreview() {
             ))}
           </select>
         </Field>
-        <Check
-          checked={live}
-          onChange={setLive}
-          title="Update automatically"
-          desc="Compares again when you let go of a slider."
-        />
         {[...SLIDER_ORDER, 'discovery'].map((key) => (
           <RangeField
             key={key}
@@ -215,7 +198,6 @@ export default function DiscoverDailyPreview() {
             value={key === 'discovery' ? draft.discovery : draft.playlistOptions[key]}
             before={key === 'discovery' ? cur.discovery : cur.playlistOptions[key]}
             onChange={(v) => setValue(key, v)}
-            onCommit={() => setPending(true)}
           />
         ))}
       </Card>

@@ -175,8 +175,16 @@ async function fromReccoBeats(seedTrackIds, options, negativeSeeds = []) {
 // cover) for the ~30 songs that are actually chosen. Everything else is
 // filtered on these light objects. If an item lacks title or artist links we
 // simply fall back to the Spotify request for that song.
+let lastCandidateStats = null;
 const LIGHT_MAX = 2000;
 const lightTracks = new Map(); // spotify id -> light track
+
+// What rememberLight would make of an item (for the admin debug page).
+function lightTrackOf(item) {
+  rememberLight(item);
+  const id = spotifyIdFromHref(item && item.href);
+  return (id && lightTracks.get(id)) || null;
+}
 
 function rememberLight(item) {
   const id = spotifyIdFromHref(item && item.href);
@@ -387,6 +395,7 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
     tracks.sort((a, b) => Number(inRange(b)) - Number(inRange(a)));
   }
 
+  lastCandidateStats = { at: Date.now(), ...source, total: tracks.length, light: tracks.filter((t) => t.lite).length, lazy: !!extra.lazy };
   logger.info(
     { event: 'candidates_loaded', ...source, total: tracks.length, light: tracks.filter((t) => t.lite).length },
     `Loaded ${tracks.length} candidate tracks (${tracks.filter((t) => t.lite).length} from ReccoBeats data, no Spotify request)`
@@ -435,6 +444,8 @@ module.exports = {
   loadTracksLazy,
   hydrateTracks,
   rememberLight,
+  lightTrackOf,
+  lastCandidates: () => lastCandidateStats,
   reccoBeatsUrl,
   tracksForArtists,
   searchTrack,
