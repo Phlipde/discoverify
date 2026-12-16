@@ -63,6 +63,7 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
     line-height: 1.5;
     text-align: left;
     -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
 
     h1, h2, h3, h4, h5 { color: var(--dd-text); font-family: inherit; margin: 0; }
     p { margin: 0 0 var(--dd-s2); }
@@ -187,7 +188,7 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
         font-weight: 600;
         &.active { background: var(--dd-surface-3); box-shadow: inset 3px 0 0 var(--dd-accent); }
     }
-    .dd-toast { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+    .dd-notice.dd-toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 
 .dd-container {
@@ -254,7 +255,8 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
     align-items: start;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--dd-s4);
-    @media (max-width: 760px) { grid-template-columns: 1fr; }
+    @media (max-width: 760px) { grid-template-columns: minmax(0, 1fr); }
+    > * { min-width: 0; }
 }
 
 .dd-tiles {
@@ -493,17 +495,21 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 }
 
 // Toast for save confirmations, so the message is seen without scrolling.
-.dd-toast {
+.dd-notice.dd-toast {
     position: fixed;
     left: 50%;
     bottom: var(--dd-s5);
     transform: translateX(-50%);
     z-index: 50;
+    width: max-content;
     max-width: calc(100vw - 32px);
+    box-sizing: border-box;
+    opacity: 1;
     margin: 0;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
     background: #1f3b2a;
-    &.err { background: #3b1f23; }
+    color: #b9f5cf;
+    &.err { background: #3b1f23; color: #ffb3ba; }
 }
 
 .dd-empty {
@@ -857,7 +863,7 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
     &-num { color: var(--dd-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 }
 .dd-weeks { display: flex; align-items: flex-end; gap: var(--dd-s2); height: 150px; }
-.dd-week { flex: 1; text-align: center; }
+.dd-week { flex: 1 1 0; min-width: 0; text-align: center; }
 .dd-week-bar {
     height: 120px;
     display: flex;
@@ -868,7 +874,9 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
     .rest { background: var(--dd-surface-3); }
     .liked { background: var(--dd-accent); }
 }
-.dd-week-label { color: var(--dd-muted); font-size: var(--dd-fs-xs); margin-top: 4px; }
+.dd-week-label { color: var(--dd-muted); font-size: var(--dd-fs-xs); margin-top: 4px; white-space: nowrap; }
+// Narrow screens: label every second week so dates are not cut off.
+@media (max-width: 600px) { .dd-week:nth-child(odd) .dd-week-label { visibility: hidden; } }
 .dd-heat-wrap { overflow-x: auto; margin-bottom: var(--dd-s3); }
 .dd-heat {
     width: 100%;
