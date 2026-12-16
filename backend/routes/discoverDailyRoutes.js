@@ -17,6 +17,7 @@ const jobs = require('../helpers/jobs');
 const gemini = require('../helpers/gemini');
 const limiter = require('../helpers/spotifyLimiter');
 const usage = require('../helpers/usage');
+const debugChecks = require('../helpers/debug');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
@@ -32,6 +33,7 @@ const FEATURE_BY_PATH = [
   [/^\/songInfo/, 'songInfo'],
   [/^\/explainTracks/, 'explain'],
   [/^\/stats/, 'stats'],
+  [/^\/admin\/debug/, 'debug'],
 ];
 router.use((req, res, next) => {
   const hit = FEATURE_BY_PATH.find(([re]) => re.test(req.path));
@@ -942,6 +944,15 @@ router.post(
 router.post(
   '/admin/usage',
   adminRoute(async () => ({ usage: { ...usage.summary(), ban: limiter.status() } }))
+);
+
+// Debug page: list the checks, or run one (each is at most one request per service).
+router.post(
+  '/admin/debug',
+  adminRoute(async (body) => {
+    if (!body.check) return { checks: debugChecks.list() };
+    return { result: await debugChecks.runCheck(String(body.check), body) };
+  })
 );
 
 router.post(
