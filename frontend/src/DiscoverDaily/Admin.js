@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import ServerSettings from './ServerSettings';
 import {
-  Button, Card, Help, Tag, fmtDate,
+  Button, Card, Help, Notice, Tag, fmtDate,
 } from '../components/ui';
 
 import Shell from './Shell';
@@ -181,6 +181,12 @@ export default function DiscoverDailyAdmin() {
 
       {usage ? (
         <Card title="Spotify usage today">
+          {usage.ban && usage.ban.limited ? (
+            <Notice kind="warn">
+              Spotify has paused this app (429). About {Math.ceil(usage.ban.retryAfterSec / 60)} minutes
+              left; until then nothing is sent to Spotify.
+            </Notice>
+          ) : null}
           <Help>
             {usage.spotify.used} Spotify requests
             {usage.spotify.budget ? ` of ${usage.spotify.budget} budget` : ' (no budget set)'}

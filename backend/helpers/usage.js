@@ -17,7 +17,7 @@ const DEFAULT_LIMITS = {
   songInfo: 200,
 };
 // App-wide Spotify requests per day; 0 turns the budget off.
-const DEFAULT_SPOTIFY_BUDGET = 6000;
+const DEFAULT_SPOTIFY_BUDGET = 2000;
 
 let ready = false;
 function table() {

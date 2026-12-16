@@ -232,3 +232,31 @@ test('limit errors answer 429 and /admin/usage is admin only', async () => {
   const noAdmin = await post('/admin/usage', { userId: 'me', accessToken: 'tok-me' });
   assert.strictEqual(noAdmin.status, 403);
 });
+
+test('while Spotify has paused the app, heavy features stop at once with the wait time', async () => {
+  const limiter = require('../helpers/spotifyLimiter');
+  limiter._reset();
+  const nodeFetch = require.cache[require.resolve('node-fetch')].exports;
+  let calls = 0;
+  require.cache[require.resolve('node-fetch')].exports = async () => {
+    calls += 1;
+    return { ok: false, status: 429, headers: { get: () => String(21 * 3600) }, json: async () => ({ error: { status: 429 } }) };
+  };
+  try {
+    await limiter.limitedFetch('https://api.spotify.com/v1/me', {}); // learns the ban
+    assert.ok(limiter.status().limited);
+    const before = calls;
+    const r = await post('/preview', { userId: 'me', accessToken: 'tok-me' });
+    assert.strictEqual(r.status, 429);
+    assert.match(r.body.error, /paused this app.*21\.0 hours/);
+    const m = await post('/updateNow', { userId: 'me', accessToken: 'tok-me' });
+    assert.strictEqual(m.status, 429);
+    assert.strictEqual(calls, before, 'no Spotify request during the ban');
+    // the ban is stored, so a restart still knows about it
+    const row = require('../helpers/db').getDb().prepare('SELECT until FROM spotify_ban WHERE id = 1').get();
+    assert.ok(row.until > Date.now() + 20 * 3600 * 1000);
+  } finally {
+    require.cache[require.resolve('node-fetch')].exports = nodeFetch;
+    limiter._reset();
+  }
+});

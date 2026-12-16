@@ -10,6 +10,34 @@ const DEFAULT_RETRY_S = 5;
 
 let blockedUntil = 0;
 
+// The ban must survive a restart: a rebooted container that knows nothing
+// about it would start calling Spotify again and extend it. Stored in SQLite.
+let banLoaded = false;
+function banTable() {
+  const db = require('./db').getDb();
+  db.exec('CREATE TABLE IF NOT EXISTS spotify_ban (id INTEGER PRIMARY KEY CHECK (id = 1), until INTEGER NOT NULL)');
+  return db;
+}
+function loadBan() {
+  if (banLoaded) return;
+  banLoaded = true;
+  try {
+    const row = banTable().prepare('SELECT until FROM spotify_ban WHERE id = 1').get();
+    if (row && row.until > blockedUntil) blockedUntil = row.until;
+  } catch (e) {
+    logger.warn({ event: 'spotify_ban_load_failed', err: e.message }, 'Could not read the stored Spotify ban');
+  }
+}
+function saveBan() {
+  try {
+    banTable()
+      .prepare('INSERT INTO spotify_ban (id, until) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET until = excluded.until')
+      .run(blockedUntil);
+  } catch (e) {
+    logger.warn({ event: 'spotify_ban_save_failed', err: e.message }, 'Could not store the Spotify ban');
+  }
+}
+
 // Pacing: a minimum gap between requests so a run spreads out instead of
 // bursting. Background work (the daily cron) is slow on purpose, nobody waits
 // for it; a person clicking Preview gets a faster, but still bounded, pace.
@@ -20,7 +48,7 @@ const numEnv = (name, dflt) => {
   return Number.isFinite(v) && v >= 0 ? v : dflt;
 };
 const gaps = {
-  interactive: underTest ? 0 : numEnv('SPOTIFY_MIN_INTERVAL_MS', 300),
+  interactive: underTest ? 0 : numEnv('SPOTIFY_MIN_INTERVAL_MS', 1000),
   background: underTest ? 0 : numEnv('SPOTIFY_BG_INTERVAL_MS', 2000),
 };
 let nextSlot = 0;
@@ -64,13 +92,30 @@ function isSpotifyApi(url) {
 }
 
 function remainingMs() {
+  loadBan();
   return Math.max(0, blockedUntil - Date.now());
 }
 
-// { limited, retryAfterSec } for the UI and error messages.
+// { limited, retryAfterSec, until } for the UI and error messages.
 function status() {
   const ms = remainingMs();
-  return { limited: ms > 0, retryAfterSec: Math.ceil(ms / 1000) };
+  return { limited: ms > 0, retryAfterSec: Math.ceil(ms / 1000), until: ms > 0 ? blockedUntil : 0 };
+}
+
+/**
+ * Throws (answered as HTTP 429) while Spotify has paused this app, so work
+ * that needs Spotify stops before it starts instead of failing half way.
+ */
+function assertAvailable() {
+  const st = status();
+  if (!st.limited) return;
+  const at = new Date(st.until).toISOString().replace('T', ' ').slice(0, 16);
+  const err = new Error(
+    `Spotify has paused this app (429 rate limit). Nothing can be loaded for about ${humanWait(st.retryAfterSec)} (until ${at} UTC). ` +
+      'Your playlist stays as it is; try again after that.'
+  );
+  err.limitReached = true;
+  throw err;
 }
 
 function humanWait(sec) {
@@ -82,7 +127,9 @@ function humanWait(sec) {
 function note429(res) {
   const header = res.headers && res.headers.get ? res.headers.get('Retry-After') : null;
   const sec = Math.max(1, parseInt(header, 10) || DEFAULT_RETRY_S);
+  loadBan();
   blockedUntil = Math.max(blockedUntil, Date.now() + sec * 1000);
+  saveBan();
   logger.warn({ event: 'spotify_rate_limited', retryAfterSec: sec }, `Spotify answered 429, pausing all Spotify calls for ${sec}s`);
   return sec;
 }
@@ -144,4 +191,4 @@ async function limitedFetch(url, opts) {
   return blockedResponse();
 }
 
-module.exports = { limitedFetch, status, humanWait, runBackground, withFeature, configure, _reset: () => { blockedUntil = 0; } };
+module.exports = { limitedFetch, status, assertAvailable, humanWait, runBackground, withFeature, configure, _reset: () => { blockedUntil = 0; banLoaded = true; try { banTable().prepare('DELETE FROM spotify_ban').run(); } catch (e) { /* none */ } } };

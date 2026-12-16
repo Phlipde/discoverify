@@ -21,9 +21,11 @@ const MAX_CANDIDATES = 80;
 
 async function getJson(url, headers = {}, attempt = 0) {
   const res = await fetch(url, { headers, timeout: 15000 });
-  if (res.status === 429 && attempt < 3) {
-    const wait = (Number(res.headers.get('retry-after')) || 2) * 1000;
-    await new Promise((r) => setTimeout(r, wait));
+  // Spotify's 429s are handled by the shared limiter. For the other hosts a
+  // short Retry-After is waited out, a long one is not.
+  const retryAfter = Number(res.headers.get('retry-after')) || 2;
+  if (res.status === 429 && attempt < 3 && retryAfter <= 10 && !url.startsWith('https://api.spotify.com/')) {
+    await new Promise((r) => setTimeout(r, retryAfter * 1000));
     return getJson(url, headers, attempt + 1);
   }
   let body = null;
