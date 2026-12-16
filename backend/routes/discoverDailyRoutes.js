@@ -580,6 +580,7 @@ router.post(
 router.post(
   '/stats',
   filterRoute(async (userId, body) => {
+    limiter.assertAvailable();
     const user = await UserController.getUser(userId);
     return { stats: await buildStats(user, body.accessToken) };
   })
@@ -591,6 +592,7 @@ router.post(
   '/preview',
   filterRoute(async (userId, body) => {
     const user = await UserController.getUser(userId);
+    limiter.assertAvailable();
     usage.consume(userId, 'preview');
     const o = body.overrides;
     const overrides = o
@@ -655,6 +657,7 @@ router.post(
     if (typeof body.mood !== 'string' || !moods.MOODS[body.mood]) throw new Error('Unknown mood');
     const user = await UserController.getUser(userId);
     if (!(user.features && user.features.moods)) throw new Error('Turn on mood playlists first');
+    limiter.assertAvailable();
     usage.consume(userId, 'mood');
     return jobs.start(`mood:${userId}`, async (setProgress) => ({
       mood: await moods.buildMood(user, userId, body.mood, body.accessToken, setProgress),
@@ -690,6 +693,7 @@ router.post(
   filterRoute(async (userId, body) => {
     const trackId = String(body.trackId || '');
     if (!/^[A-Za-z0-9]{10,30}$/.test(trackId)) throw new Error('Invalid trackId');
+    limiter.assertAvailable();
     usage.consume(userId, 'songInfo');
     return songInfo(await UserController.getUser(userId), trackId, body.accessToken);
   })
@@ -834,6 +838,7 @@ router.post(
     if (Date.now() - last < MIN_MANUAL_GAP_MS) {
       throw new Error('Please wait a minute between manual updates');
     }
+    limiter.assertAvailable();
     usage.consume(userId, 'manualUpdate');
     const result = await runUpdate(user);
     const fresh = await UserController.getUser(userId);
@@ -887,6 +892,7 @@ router.post(
   adminRoute(async (body) => {
     const user = await UserController.getUser(String(body.target));
     if (!user) throw new Error('User not found');
+    limiter.assertAvailable();
     usage.consume(body.userId, 'adminUpdate');
     return jobs.start(`admin:${body.userId}`, async (setProgress) => {
       setProgress(`Playlist wird aktualisiert: ${body.target}`);
@@ -928,7 +934,7 @@ router.post(
 
 router.post(
   '/admin/usage',
-  adminRoute(async () => ({ usage: usage.summary() }))
+  adminRoute(async () => ({ usage: { ...usage.summary(), ban: limiter.status() } }))
 );
 
 router.post(

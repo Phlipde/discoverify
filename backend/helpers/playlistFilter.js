@@ -20,15 +20,14 @@ function isStale(date, days = CACHE_DAYS) {
   return !date || Date.now() - new Date(date).getTime() > days * DAY_MS;
 }
 
+let genresUnavailableUntil = 0;
+
 async function spotifyGet(url, accessToken, attempt = 0) {
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  if (res.status === 429 && attempt < 3) {
-    const wait = (Number(res.headers.get('retry-after')) || 2) * 1000;
-    await new Promise((r) => setTimeout(r, wait));
-    return spotifyGet(url, accessToken, attempt + 1);
-  }
+  // No retry loop here: the shared limiter already pauses every Spotify call
+  // after a 429 (a loop sleeping a ban's Retry-After would hang for hours).
   if (!res.ok) return null;
   return res.json();
 }
@@ -82,7 +81,7 @@ async function filterTracksImpl(user, tracks, accessToken) {
   const cache = await loadCache([...artists.keys()]);
   const dirty = new Set();
 
-  if (needGenres) {
+  if (needGenres && Date.now() >= genresUnavailableUntil) {
     for (const artist of artists.values()) {
       const doc = await getOrCreate(cache, artist);
       if (isStale(doc.genresFetchedAt)) {
@@ -91,7 +90,17 @@ async function filterTracksImpl(user, tracks, accessToken) {
           accessToken
         );
         if (full) {
-          doc.genres = full.genres || [];
+          if (full.genres === undefined) {
+            // Spotify stopped sending genres for artists: every lookup would
+            // be a wasted request. Stop for a day instead of one per artist.
+            genresUnavailableUntil = Date.now() + DAY_MS;
+            logger.warn(
+              { event: 'artist_genres_unavailable' },
+              'Spotify returned no genres for an artist; skipping genre lookups for 24h'
+            );
+            break;
+          }
+          doc.genres = full.genres;
           doc.genresFetchedAt = new Date();
           dirty.add(doc);
         }
