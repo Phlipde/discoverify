@@ -104,7 +104,10 @@ function Toast({ message }) {
 export default function Shell({
   title, lead, width = 960, loading, error, message, children, actions,
 }) {
-  const links = isAdminSession() ? [...LINKS, { to: '/admin', label: 'Admin' }] : LINKS;
+  // Preview is an admin tool: it runs a whole update and costs many Spotify requests.
+  const links = isAdminSession()
+    ? [...LINKS, { to: '/admin', label: 'Admin' }]
+    : LINKS.filter((l) => l.to !== '/preview');
   return (
     <SongCardProvider>
     <div className="dd-shell">

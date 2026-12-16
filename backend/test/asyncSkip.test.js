@@ -1,4 +1,5 @@
 process.env.DB_PATH = ':memory:';
+process.env.ADMIN_USERID = 'me';
 process.env.SPOTIFY_API_CLIENT_SECRET = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -151,13 +152,13 @@ test('POST /preview returns a jobId at once and status can be polled', async () 
 
 test('status polling survives a rate-limited Spotify /me once the token was validated', async () => {
   const zed = { 'x-user-id': 'zed', Authorization: 'Bearer tok-zed' };
-  assert.strictEqual((await get('/preview/status/nope', zed)).status, 404); // validated
+  assert.strictEqual((await get('/mood/status/nope', zed)).status, 404); // validated
   globalThis.__meDown = true;
   try {
-    assert.strictEqual((await get('/preview/status/nope', zed)).status, 404); // not 403
+    assert.strictEqual((await get('/mood/status/nope', zed)).status, 404); // not 403
     // a token never seen before still needs Spotify to confirm it
     const fresh = { 'x-user-id': 'amy', Authorization: 'Bearer tok-amy' };
-    assert.strictEqual((await get('/preview/status/nope', fresh)).status, 403);
+    assert.strictEqual((await get('/mood/status/nope', fresh)).status, 403);
   } finally {
     globalThis.__meDown = false;
   }

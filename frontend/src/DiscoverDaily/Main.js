@@ -380,8 +380,10 @@ class DiscoverDaily extends Component {
         <>
           {this.statusCard(ago)}
           <div className="dd-landing-actions">
-            <Link className="dd-btn primary" to="/preview">Preview today&apos;s songs</Link>
-            <Link className="dd-btn secondary" to="/filters">Settings</Link>
+            {this.state.isAdmin ? (
+              <Link className="dd-btn primary" to="/preview">Preview today&apos;s songs</Link>
+            ) : null}
+            <Link className={`dd-btn ${this.state.isAdmin ? 'secondary' : 'primary'}`} to="/filters">Settings</Link>
           </div>
           <nav className="dd-linkrow" aria-label="More pages">
             <Link to="/options">Sound</Link><Link to="/moods">Moods</Link>
