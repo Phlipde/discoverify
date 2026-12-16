@@ -18,6 +18,7 @@ const gemini = require('../helpers/gemini');
 const limiter = require('../helpers/spotifyLimiter');
 const usage = require('../helpers/usage');
 const debugChecks = require('../helpers/debug');
+const debugRequests = require('../helpers/debugRequests');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
@@ -950,6 +951,11 @@ router.post(
 router.post(
   '/admin/debug',
   adminRoute(async (body) => {
+    if (body.action === 'catalog') return { catalog: debugRequests.list() };
+    if (body.action === 'samples') return { samples: await debugRequests.samples(body.userId) };
+    if (body.action === 'request') {
+      return { response: await debugRequests.run(String(body.request), body.values || {}, body) };
+    }
     if (!body.check) return { checks: debugChecks.list() };
     return { result: await debugChecks.runCheck(String(body.check), body) };
   })

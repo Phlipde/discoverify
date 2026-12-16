@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { Button, Card, Help, Tag } from '../components/ui';
+import RequestExplorer from './RequestExplorer';
 
 const COLOR = { ok: 'green', warn: 'amber', fail: 'red', skipped: undefined };
 
@@ -41,6 +42,7 @@ export default function DebugPanel({ me, onError }) {
 
   if (!checks) return null;
   return (
+    <>
     <Card
       title="Debug"
       actions={<Button size="sm" disabled={!!running} onClick={runAll}>Run all</Button>}
@@ -83,5 +85,7 @@ export default function DebugPanel({ me, onError }) {
         </tbody>
       </table>
     </Card>
+    <RequestExplorer me={me} onError={onError} />
+    </>
   );
 }
