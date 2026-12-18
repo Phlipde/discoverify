@@ -163,6 +163,17 @@ class DiscoverDailyHelper {
     return DiscoverDailyHelper.authedGet(`skipped?${q}`, userId, refreshToken);
   }
 
+  static async exportData(userId, refreshToken) {
+    return (await DiscoverDailyHelper.authedPost('export', userId, refreshToken)).export;
+  }
+
+  // Only the settings part of an export file is sent (small, and all that is read).
+  static importSettings(userId, refreshToken, file) {
+    return DiscoverDailyHelper.authedPost('import', userId, refreshToken, {
+      data: { format: file.format, version: file.version, settings: file.settings },
+    });
+  }
+
   static getFilters(userId, refreshToken) {
     return DiscoverDailyHelper.authedPost('filters', userId, refreshToken);
   }

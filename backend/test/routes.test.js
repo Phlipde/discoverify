@@ -260,3 +260,39 @@ test('while Spotify has paused the app, heavy features stop at once with the wai
     limiter._reset();
   }
 });
+
+test('export has everything but secrets, import restores only settings', async () => {
+  const auth = { userId: 'me', accessToken: 'tok-me' };
+  assert.strictEqual((await post('/export', { userId: 'me' })).status, 403);
+  await post('/filters', { ...auth, filters: {} });
+  await post('/blockArtist', { ...auth, artist: { id: 'abc', name: 'Bad Artist' } });
+  const exp = await post('/export', auth);
+  assert.strictEqual(exp.status, 200);
+  const file = exp.body.export;
+  assert.strictEqual(file.format, 'discoverify-export');
+  assert.ok(!JSON.stringify(file).includes('rt-me'), 'refresh token must not be exported');
+  assert.ok(file.settings.filters.blockedArtists.some((a) => a.id === 'abc'));
+  assert.ok(Array.isArray(file.data.trackHistory));
+
+  // wipe the blocklist, then restore it from the file
+  await post('/unblockArtist', { ...auth, artistId: 'abc' });
+  const sent = { format: file.format, version: file.version, settings: file.settings };
+  const imp = await post('/import', { ...auth, data: sent });
+  assert.strictEqual(imp.status, 200);
+  assert.ok(imp.body.applied.includes('filters'));
+  assert.ok(imp.body.filters.blockedArtists.some((a) => a.id === 'abc'));
+});
+
+test('import rejects foreign files and sanitizes junk', async () => {
+  const auth = { userId: 'me', accessToken: 'tok-me' };
+  assert.strictEqual((await post('/import', { ...auth, data: { hello: 1 } })).status, 500);
+  assert.strictEqual((await post('/import', { ...auth, data: { format: 'discoverify-export', version: 99, settings: {} } })).status, 500);
+  const r = await post('/import', {
+    ...auth,
+    data: { format: 'discoverify-export', version: 1, settings: { discovery: 9999, mail: { enabled: true, address: 'nope' }, playlistOptions: { energy: [90, 5], seeds: ['XX'] } } },
+  });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.body.discovery, 100);
+  assert.strictEqual(r.body.mail.enabled, false);
+  assert.deepStrictEqual(r.body.playlistOptions.energy, [5, 90]);
+});

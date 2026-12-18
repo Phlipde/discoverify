@@ -14,6 +14,7 @@ const LINKS = [
   { to: '/stats', label: 'Stats' },
   { to: '/moods', label: 'Moods' },
   { to: '/skipped', label: 'Skipped' },
+  { to: '/data', label: 'Data' },
 ];
 
 // Phone tab bar: the four most used pages, the rest behind "More".
