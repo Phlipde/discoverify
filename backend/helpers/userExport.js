@@ -2,6 +2,7 @@ const UserController = require('../controllers/userController');
 const history = require('./historyStore');
 const skipLog = require('./skipLog');
 const { MAX_EXTRA } = require('./profiles');
+const { MIN_SCORE, MAX_SCORE } = require('./taste');
 
 const FORMAT = 'discoverify-export';
 const VERSION = 1;
@@ -68,12 +69,62 @@ function isObj(v) {
   return v && typeof v === 'object' && !Array.isArray(v);
 }
 
+const ID = /^[A-Za-z0-9]{10,30}$/;
+const strList = (v, max) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && ID.test(x)).slice(-max);
+
+function restoreLearned(user, data, applied) {
+  const d = isObj(data) ? data : {};
+  const stats = { artists: 0, ratings: 0, history: 0 };
+  if (isObj(d.taste)) {
+    const scores = {};
+    for (const [id, v] of Object.entries(isObj(d.taste.artistScores) ? d.taste.artistScores : {})) {
+      const n = Number(v);
+      if (ID.test(id) && Number.isFinite(n)) scores[id] = Math.max(MIN_SCORE, Math.min(MAX_SCORE, n));
+    }
+    const last = new Date(d.taste.lastLearnedAt).getTime();
+    user.taste = {
+      artistScores: scores,
+      likedSeeds: strList(d.taste.likedSeeds, 100),
+      skipped: strList(d.taste.skipped, 100),
+      lastLearnedAt: Number.isFinite(last) ? new Date(last).toISOString() : null,
+    };
+    stats.artists = Object.keys(scores).length;
+    applied.push('taste');
+  }
+  if (isObj(d.ratings)) {
+    const ratings = {};
+    for (const [id, v] of Object.entries(d.ratings)) {
+      if (!ID.test(id) || !isObj(v) || ![1, -1].includes(Number(v.r))) continue;
+      ratings[id] = {
+        r: Number(v.r),
+        at: Number.isFinite(Number(v.at)) ? Number(v.at) : Date.now(),
+        name: String(v.name || '').slice(0, 300),
+        artists: (Array.isArray(v.artists) ? v.artists : [])
+          .filter((a) => a && typeof a.id === 'string')
+          .slice(0, 10)
+          .map((a) => ({ id: a.id, name: String(a.name || '').slice(0, 200) })),
+      };
+    }
+    const kept = Object.entries(ratings).sort((a, b) => b[1].at - a[1].at).slice(0, 1000);
+    user.ratings = Object.fromEntries(kept);
+    stats.ratings = kept.length;
+    applied.push('ratings');
+  }
+  if (Array.isArray(d.trackHistory)) {
+    stats.history = history.restore(user.userId, d.trackHistory.slice(0, 100000));
+    applied.push('history');
+  }
+  return stats;
+}
+
 /**
  * Applies the settings of an export file to a user. Everything goes through
  * the same sanitizers as the settings pages, so a bad file cannot store junk.
+ * With `learned`, taste, ratings and suggestion history in doc.data are restored too
+ * (taste and ratings replace the current ones, history rows are added).
  * @returns {Promise<{applied: string[], extraPlaylists: {updated: number, added: number, skipped: number}}>}
  */
-async function applyImport(userId, doc) {
+async function applyImport(userId, doc, { learned = false } = {}) {
   if (!isObj(doc) || doc.format !== FORMAT) {
     throw new Error('This is not a Discoverify export file');
   }
@@ -180,8 +231,10 @@ async function applyImport(userId, doc) {
     applied.push('extraPlaylists');
   }
 
+  const learnedStats = learned ? restoreLearned(user, doc.data, applied) : null;
+
   await user.save();
-  return { applied, extraPlaylists: extraStats, state: UserController.filterState(user) };
+  return { applied, learned: learnedStats, extraPlaylists: extraStats, state: UserController.filterState(user) };
 }
 
 module.exports = { buildExport, applyImport, FORMAT, VERSION };

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import {
-  Button, Card, Help, Notice,
+  Button, Card, Check, Help, Notice,
 } from '../components/ui';
 import Shell from './Shell';
 
@@ -16,6 +16,9 @@ const LABELS = {
   mail: 'weekly mail',
   listenbrainz: 'ListenBrainz username',
   extraPlaylists: 'extra playlists',
+  taste: 'taste profile',
+  ratings: 'ratings',
+  history: 'suggestion history',
 };
 
 export default function DiscoverDailyData() {
@@ -24,6 +27,7 @@ export default function DiscoverDailyData() {
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
   const [file, setFile] = useState(null);
+  const [learned, setLearned] = useState(false);
   const input = useRef(null);
 
   useEffect(() => {
@@ -62,6 +66,7 @@ export default function DiscoverDailyData() {
     setError('');
     setDone('');
     setFile(null);
+    setLearned(false);
     if (!f) return;
     try {
       const parsed = JSON.parse(await f.text());
@@ -78,15 +83,19 @@ export default function DiscoverDailyData() {
     setBusy('import');
     setError('');
     try {
-      const r = await DiscoverDailyHelper.importSettings(user.userId, user.refreshToken, file.parsed);
+      const r = await DiscoverDailyHelper.importSettings(user.userId, user.refreshToken, file.parsed, learned);
       const what = r.applied.map((k) => LABELS[k] || k).join(', ');
       setDone(`Settings restored: ${what}.`);
       setFile(null);
+      setLearned(false);
     } catch (e) {
       setError(e.message);
     }
     setBusy('');
   };
+
+  const hasLearned = !!(file && file.parsed.data
+    && (file.parsed.data.taste || file.parsed.data.ratings || file.parsed.data.trackHistory));
 
   return (
     <Shell title="Data" lead="Take your data with you, or restore your settings from a file." error={error}>
@@ -105,7 +114,7 @@ export default function DiscoverDailyData() {
         <Help>
           Reads the settings from an export file: sliders, filters and blocklist, seed source, features,
           weekly mail, ListenBrainz username and extra playlists (matched by name). Your Spotify
-          playlists, history and taste profile are not touched.
+          playlists are not touched. Taste profile, ratings and history are only restored if you tick the box below.
         </Help>
         <input ref={input} type="file" accept="application/json,.json" onChange={pick} hidden />
         <Button disabled={!user || !!busy} onClick={() => input.current && input.current.click()}>
@@ -116,6 +125,14 @@ export default function DiscoverDailyData() {
             <Notice kind="warn">
               {`Apply the settings from “${file.name}”? They replace your current settings.`}
             </Notice>
+            {hasLearned ? (
+              <Check
+                checked={learned}
+                onChange={setLearned}
+                title="Also restore taste profile, ratings and suggestion history"
+                desc="Taste and ratings replace the current ones. History rows are added to what is already stored."
+              />
+            ) : null}
             <div className="dd-btn-row" style={{ marginTop: 'var(--dd-s3)' }}>
               <Button variant="primary" disabled={!!busy} onClick={doImport}>
                 {busy === 'import' ? 'Importing…' : 'Import settings'}

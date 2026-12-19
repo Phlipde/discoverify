@@ -296,3 +296,27 @@ test('import rejects foreign files and sanitizes junk', async () => {
   assert.strictEqual(r.body.mail.enabled, false);
   assert.deepStrictEqual(r.body.playlistOptions.energy, [5, 90]);
 });
+
+test('import restores taste, ratings and history only when asked', async () => {
+  const auth = { userId: 'me', accessToken: 'tok-me' };
+  const id = 'abcdefghij1234567890';
+  const data = {
+    taste: { artistScores: { [id]: 99, bad: 1 }, likedSeeds: [id], skipped: [], lastLearnedAt: null },
+    ratings: { [id]: { r: 1, at: 5, name: 'Song', artists: [{ id, name: 'A' }] }, x: { r: 7 } },
+    trackHistory: [{ id, profile: 'main', suggestedAt: 1000, name: 'Song', artists: [{ id, name: 'A' }] }, { id: 'no', suggestedAt: 1 }],
+  };
+  const file = { format: 'discoverify-export', version: 1, settings: {}, data };
+  const without = await post('/import', { ...auth, data: file });
+  assert.strictEqual(without.status, 200);
+  assert.strictEqual(without.body.learned, null);
+  const base0 = without.body.historyCount;
+
+  const withIt = await post('/import', { ...auth, data: file, learned: true });
+  assert.strictEqual(withIt.status, 200);
+  assert.deepStrictEqual(withIt.body.learned, { artists: 1, ratings: 1, history: 1 });
+  assert.strictEqual(withIt.body.historyCount, base0 + 1);
+  assert.strictEqual(withIt.body.ratings[id], 1);
+  const again = await post('/import', { ...auth, data: file, learned: true });
+  assert.strictEqual(again.body.learned.history, 0);
+  assert.strictEqual(again.body.historyCount, base0 + 1);
+});

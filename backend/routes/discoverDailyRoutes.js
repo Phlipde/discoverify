@@ -860,7 +860,7 @@ router.post(
 router.post(
   '/import',
   filterRoute(async (userId, body) => {
-    const { state, ...summary } = await userExport.applyImport(userId, body.data);
+    const { state, ...summary } = await userExport.applyImport(userId, body.data, { learned: body.learned === true });
     return { ...summary, ...state };
   })
 );

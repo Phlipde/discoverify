@@ -167,11 +167,18 @@ class DiscoverDailyHelper {
     return (await DiscoverDailyHelper.authedPost('export', userId, refreshToken)).export;
   }
 
-  // Only the settings part of an export file is sent (small, and all that is read).
-  static importSettings(userId, refreshToken, file) {
-    return DiscoverDailyHelper.authedPost('import', userId, refreshToken, {
-      data: { format: file.format, version: file.version, settings: file.settings },
-    });
+  // Settings are always sent. Taste, ratings and history only with learned=true
+  // (they can be large, so they stay out of the request otherwise).
+  static importSettings(userId, refreshToken, file, learned = false) {
+    const data = { format: file.format, version: file.version, settings: file.settings };
+    if (learned && file.data) {
+      data.data = {
+        taste: file.data.taste,
+        ratings: file.data.ratings,
+        trackHistory: file.data.trackHistory,
+      };
+    }
+    return DiscoverDailyHelper.authedPost('import', userId, refreshToken, { data, learned });
   }
 
   static getFilters(userId, refreshToken) {
