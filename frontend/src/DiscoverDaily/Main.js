@@ -387,6 +387,7 @@ class DiscoverDaily extends Component {
             <Link to="/options">Sound</Link><Link to="/moods">Moods</Link>
             <Link to="/stats">Stats</Link>
             <Link to="/skipped">Skipped</Link>
+            <Link to="/data">Data</Link>
             {this.state.isAdmin ? <Link to="/admin">Admin</Link> : null}
             <button
               type="button"

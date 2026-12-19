@@ -20,6 +20,7 @@ const usage = require('../helpers/usage');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
+const userExport = require('../helpers/userExport');
 
 const router = express.Router();
 
@@ -843,6 +844,24 @@ router.post(
     const result = await runUpdate(user);
     const fresh = await UserController.getUser(userId);
     return { run: result, ...UserController.filterState(fresh) };
+  })
+);
+
+// ---- Export / import of one user's data ----
+
+router.post(
+  '/export',
+  filterRoute(async (userId) => ({
+    export: userExport.buildExport(await UserController.getUser(userId), userId),
+  }))
+);
+
+// Reads the settings part of an export file (see helpers/userExport.js).
+router.post(
+  '/import',
+  filterRoute(async (userId, body) => {
+    const { state, ...summary } = await userExport.applyImport(userId, body.data, { learned: body.learned === true });
+    return { ...summary, ...state };
   })
 );
 

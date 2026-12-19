@@ -11,6 +11,7 @@ import DiscoverDailyStats from './DiscoverDaily/Stats';
 import DiscoverDailyAdmin from './DiscoverDaily/Admin';
 import DiscoverDailyPreview from './DiscoverDaily/Preview';
 import DiscoverDailySkipped from './DiscoverDaily/Skipped';
+import DiscoverDailyData from './DiscoverDaily/Data';
 import DiscoverDailyMoods from './DiscoverDaily/Moods';
 import './index.css';
 
@@ -37,6 +38,7 @@ function App() {
       <Route exact path="/preview" component={DiscoverDailyPreview} />
       <Route exact path="/moods" component={DiscoverDailyMoods} />
       <Route exact path="/skipped" component={DiscoverDailySkipped} />
+      <Route exact path="/data" component={DiscoverDailyData} />
       <Route exact path="/redirect" component={DiscoverDailyRedirect} />
       <Route exact path="/login" component={DiscoverDailyLogin} />
       <Route exact path="/" component={DiscoverDaily} />
