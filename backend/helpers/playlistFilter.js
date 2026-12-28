@@ -11,6 +11,7 @@ const {
   isHeuristicSuspicious,
 } = require('./aiDetector');
 const { resolveLanguages } = require('./language');
+const { applyRegions } = require('./regions');
 const logger = require('./logger');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -183,6 +184,11 @@ async function filterTracksImpl(user, tracks, accessToken) {
     if (verdict.blocked) blocked.push({ track: trackSummary(t), reason: verdict.reason });
     else kept.push(t);
   }
+
+  // Indian / Turkish music: works on what the tracks carry, see regions.js
+  const regional = applyRegions(kept, filters.regions, artistGenres);
+  regional.blocked.forEach((b) => blocked.push({ track: trackSummary(b.track), reason: b.reason }));
+  kept.splice(0, kept.length, ...regional.kept);
 
   if (blocked.length) {
     logger.info(
