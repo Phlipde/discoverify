@@ -15,6 +15,7 @@ const { limitedFetch: fetch, withFeature } = require('./spotifyLimiter');
 const logger = require('./logger');
 const history = require('./historyStore');
 const { distance } = require('./seedCluster');
+const alerts = require('./alerts');
 const { getFeatures: realGetFeatures } = require('./audioFeatures');
 
 const SLOTS = 30; // playlist size
@@ -226,17 +227,22 @@ function distinctArtists(list, rng, n) {
  */
 async function dayCorner(pools, rng, getFeatures = realGetFeatures) {
   const known = [];
+  let totalMisses = 0;
   for (const [src, list] of Object.entries(pools)) {
     let misses = 0;
     const picked = shuffle(list, rng).slice(0, PROBE[src] || 10);
     for (const t of picked) {
       const f = await getFeatures(t.id);
       if (f) known.push({ id: t.id, src, f });
-      else misses += 1;
-      if (misses >= 4 && !known.length) return null; // ReccoBeats down
+      else { misses += 1; totalMisses += 1; }
+      if (misses >= 4 && !known.length) { alerts.featuresMissing('mix'); return null; } // ReccoBeats down
     }
   }
-  if (known.length < 5) return null;
+  if (known.length < 5) {
+    if (totalMisses > 0) alerts.featuresMissing('mix');
+    return null;
+  }
+  alerts.featuresOk('mix');
   const anchor = known[Math.floor(rng() * known.length)];
   const ranked = known
     .filter((k) => k !== anchor)
