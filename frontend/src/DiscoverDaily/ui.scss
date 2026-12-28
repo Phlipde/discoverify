@@ -367,6 +367,7 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 
 // ---- Forms ----------------------------------------------------------------
 .dd-input, .dd-select {
+    box-sizing: border-box;
     width: 100%;
     min-height: var(--dd-touch);
     background: var(--dd-surface-2);
@@ -1041,4 +1042,4 @@ html { font-size: 106.25%; }               // 17px
 .dd-ai-msg { margin: 0; padding: var(--dd-s2) var(--dd-s3); border-radius: 12px; max-width: 90%; white-space: pre-wrap; }
 .dd-ai-msg.user { align-self: flex-end; background: var(--dd-surface-2); border: 1px solid var(--dd-border-strong); }
 .dd-ai-msg.model { align-self: flex-start; background: var(--dd-surface-2); }
-textarea.dd-input { width: 100%; resize: vertical; padding: var(--dd-s2) var(--dd-s3); }
+textarea.dd-input { box-sizing: border-box; max-width: 100%; width: 100%; resize: vertical; padding: var(--dd-s2) var(--dd-s3); }

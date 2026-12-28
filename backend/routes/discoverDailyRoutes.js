@@ -470,6 +470,7 @@ function aiState(user) {
     usage: {
       editor: { used: usage.count(key, 'aiEditor'), limit: usage.limitFor('aiEditor') },
       chat: { used: usage.count(key, 'aiChat'), limit: usage.limitFor('aiChat') },
+      gemini: require('../helpers/geminiBudget').status(),
     },
   };
 }

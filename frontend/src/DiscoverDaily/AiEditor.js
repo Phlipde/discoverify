@@ -109,7 +109,10 @@ function Chat({ ai, user, setAi, onError }) {
       <div className="dd-card-foot">
         <span className="dd-help">
           {ai.usage.chat.used} of {ai.usage.chat.limit || '∞'} questions used today
-          {' '}(the daily editor run has its own allowance)
+        </span>
+        <span className="dd-help">
+          Gemini today: {ai.usage.gemini.used} of {ai.usage.gemini.budget || '∞'} requests for the whole app.
+          The last {ai.usage.gemini.reserve} are kept for the daily update. Resets at midnight Pacific time (09:00 in Germany).
         </span>
         <Button variant="primary" disabled={busy || !text.trim() || left <= 0} onClick={send}>
           {busy ? 'Asking…' : 'Ask'}

@@ -1,4 +1,5 @@
 process.env.DB_PATH = ':memory:';
+process.env.GEMINI_DAILY_BUDGET = '0'; // the budget has its own tests at the end
 process.env.SPOTIFY_API_CLIENT_SECRET = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -102,4 +103,26 @@ test('a failed chat request gives the use back', async () => {
   await assert.rejects(() => aiChat.ask(user('c2'), 'c2', 'hi'), /boom/);
   assert.strictEqual(require('../helpers/usage').count('c2', 'aiChat'), 0);
   assert.strictEqual(aiChat.messages('c2').length, 0);
+});
+
+test('shared Gemini budget: chat keeps the daily run its requests, counts per Pacific day', async () => {
+  const budget = require('../helpers/geminiBudget');
+  const before = budget.status().used;
+  settings.update({ GEMINI_DAILY_BUDGET: String(before + 6) });
+  reply = { body: wrap('ok') };
+  const u = { userId: 'b1', ratings: {}, filters: {}, features: {} };
+  // 4 chat questions fit (6 - 2 reserved), the 5th is refused without a request
+  for (let i = 0; i < 4; i += 1) await aiChat.ask(u, 'b1', 'hi');
+  const n = calls.length;
+  await assert.rejects(() => aiChat.ask(u, 'b1', 'more'), /kept for the daily update/);
+  assert.strictEqual(calls.length, n);
+  assert.strictEqual(require('../helpers/usage').count('b1', 'aiChat'), 4); // the refused one was given back
+  // the daily run may still use the reserve
+  reply = { body: wrap({ theme: 't', keep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], removed: [] }) };
+  const r = await aiEditor.edit(user('b2'), tracks, { size: 30, userKey: 'b2' });
+  assert.strictEqual(r.entry.status, 'ok');
+  assert.ok(budget.status().used > before);
+  // Google resets at midnight Pacific: 07:59 UTC and 08:01 UTC (winter) are different quota days
+  assert.notStrictEqual(budget.quotaDay(Date.UTC(2026, 11, 28, 7, 59)), budget.quotaDay(Date.UTC(2026, 11, 28, 8, 1)));
+  settings.update({ GEMINI_DAILY_BUDGET: '' });
 });

@@ -5,6 +5,7 @@
 const fetch = require('node-fetch');
 const settings = require('./settings');
 const logger = require('./logger');
+const budget = require('./geminiBudget');
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -71,7 +72,8 @@ function parseResponse(body, ids) {
 }
 
 /** One generateContent call asking for JSON; returns the raw response body. Throws on HTTP errors. */
-async function generate(prompt, temperature = 0.4) {
+async function generate(prompt, temperature = 0.4, kind = 'run') {
+  budget.spend(kind);
   const model = settings.get('GEMINI_MODEL') || DEFAULT_MODEL;
   const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
@@ -95,7 +97,8 @@ async function generate(prompt, temperature = 0.4) {
  * One chat turn: `contents` is [{role: 'user'|'model', parts: [{text}]}], the
  * system text goes in systemInstruction. Plain text answer. Throws on HTTP errors.
  */
-async function chat(system, contents, temperature = 0.6) {
+async function chat(system, contents, temperature = 0.6, kind = 'extra') {
+  budget.spend(kind);
   const model = settings.get('GEMINI_MODEL') || DEFAULT_MODEL;
   const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
@@ -138,7 +141,7 @@ async function explainTracks(user, tracks) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
 
-  const body = await generate(buildPrompt(tasteSummary(user), list), 0.4);
+  const body = await generate(buildPrompt(tasteSummary(user), list), 0.4, 'extra');
   const value = parseResponse(body, ids);
   if (cache.size > 200) cache.clear();
   cache.set(key, { at: Date.now(), value });
