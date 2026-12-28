@@ -16,7 +16,7 @@ const { diversify, mixSeeds } = require('./diversity');
 const { pickCluster } = require('./seedCluster');
 const skipLog = require('./skipLog');
 const taste = require('./taste');
-const { notify } = require('./notifier');
+const alerts = require('./alerts');
 const archive = require('./archive');
 const feedbackPlaylists = require('./feedbackPlaylists');
 const { profilesOf, MAIN_PROFILE } = require('./profiles');
@@ -1010,7 +1010,8 @@ class SpotifyHelper {
           `Playlist update failed — token expired for user: ${userId}`
         );
         const url = process.env.PUBLIC_URL ? ` unter ${process.env.PUBLIC_URL}` : '';
-        await notify(
+        await alerts.raise(
+          `login:${userId}`,
           'Discoverify: Spotify-Login abgelaufen',
           `${who(user, userId)}: Der Spotify-Zugang ist nicht mehr gültig. Bitte melde dich${url} neu an, sonst bleibt deine Playlist stehen.`
         );
@@ -1025,10 +1026,15 @@ class SpotifyHelper {
     }
 
     if (problems.length) {
-      await notify(
+      // once per user, then again after 3 days if it keeps failing
+      await alerts.raise(
+        `update:${userId}`,
         'Discoverify: Problem beim Update',
         `${who(user, userId)}\n${problems.join('\n')}`
       );
+    } else {
+      alerts.clear(`update:${userId}`);
+      alerts.clear(`login:${userId}`);
     }
     return { ok: problems.length === 0, results, problems };
   }
@@ -1040,19 +1046,22 @@ class SpotifyHelper {
     );
 
     const failures = [];
+    let notOk = 0; // users whose update reported problems, retries included
     for (let i = 0; i < users.length; i += 1) {
       try {
         logger.info(
           { event: 'cron_batch_progress', current: i + 1, total: users.length },
           `Processing user ${i + 1}/${users.length}`
         );
-        await this.updatePlaylist(users[i], null);
+        const r = await this.updatePlaylist(users[i], null);
+        if (r && r.ok === false) notOk += 1;
       } catch (e) {
         logger.error(
           { event: 'cron_batch_user_error', err: e.message },
           'Unexpected error processing user in batch'
         );
         failures.push(users[i]);
+        notOk += 1;
       }
     }
 
@@ -1084,6 +1093,7 @@ class SpotifyHelper {
       },
       `Playlist batch complete: ${users.length} users, ${failures.length} failures`
     );
+    return { users: users.length, notOk };
   }
 
   static async updatePlaylistsNoUpdate() {
