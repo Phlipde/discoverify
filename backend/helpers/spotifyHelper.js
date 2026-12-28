@@ -12,6 +12,7 @@ const { radarTrackIds } = require('./releaseRadar');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 const history = require('./historyStore');
+const mixStats = require('./mixStats');
 const { diversify, mixSeeds } = require('./diversity');
 const { pickCluster } = require('./seedCluster');
 const skipLog = require('./skipLog');
@@ -306,6 +307,7 @@ class SpotifyHelper {
       ? taste.pickRandom((user.taste && user.taste.skipped) || [], 5)
       : [];
     const { explain } = opts;
+    const mixSources = new Map();
     // lazy: candidates are light objects from ReccoBeats; only the songs that
     // end up in the playlist are loaded in full from Spotify (see below)
     const candidates = await getCandidates(options, seeds, accessToken, {
@@ -315,6 +317,7 @@ class SpotifyHelper {
       user,
       lazy: true,
       dailyMix: profileKey === MAIN_PROFILE,
+      mixSources,
     });
 
     const filtered = await filterTracks(user, candidates, accessToken);
@@ -400,6 +403,11 @@ class SpotifyHelper {
     chosen.forEach((t) => taken.add(t.id));
     if (!dryRun) {
       history.record(user.userId, profileKey, chosen);
+      try {
+        mixStats.record(user.userId, chosen, mixSources);
+      } catch (e) {
+        logger.warn({ event: 'mixstats_failed', err: e.message }, 'Could not record mix sources');
+      }
       skipLog.record(user.userId, profileKey, blocked);
     }
 
@@ -909,8 +917,12 @@ class SpotifyHelper {
       (p.target.recentTracks || []).forEach((t) => t && byId.set(t.id, t))
     );
     try {
-      return await taste.learn(user, [...byId.values()], accessToken, (ids, t) =>
-        this.getLiked(ids, t)
+      return await taste.learn(
+        user,
+        [...byId.values()],
+        accessToken,
+        (ids, t) => this.getLiked(ids, t),
+        (outcomes) => mixStats.settle(user.userId, outcomes)
       );
     } catch (e) {
       logger.warn({ event: 'taste_learn_failed', err: e.message }, 'Learning step failed');

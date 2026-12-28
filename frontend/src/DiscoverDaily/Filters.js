@@ -766,7 +766,7 @@ export default function DiscoverDailyFilters() {
             </div>
           </Card>
 
-          <DailyMix features={features} playlists={playlists} setFeature={setFeature} busy={busy} />
+          <DailyMix features={features} playlists={playlists} setFeature={setFeature} busy={busy} mixStats={state.mixStats} />
 
           <FeedbackPlaylists
             state={state}
