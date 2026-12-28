@@ -13,6 +13,7 @@ const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 const history = require('./historyStore');
 const { diversify, mixSeeds } = require('./diversity');
+const { pickCluster } = require('./seedCluster');
 const skipLog = require('./skipLog');
 const taste = require('./taste');
 const { notify } = require('./notifier');
@@ -768,6 +769,7 @@ class SpotifyHelper {
   static async seedsFor(user, options, accessToken, target = user) {
     const src = target.seedSource || {};
     let seeds = null;
+    let coherent = [];
     if (src.type === 'playlist' && src.playlistId) {
       try {
         const ids = await this.getPlaylistItemIds(src.playlistId, accessToken);
@@ -778,7 +780,15 @@ class SpotifyHelper {
     }
     if (!seeds) {
       const allTop = await this.getAllTop(options, accessToken);
+      // pool of top tracks, taken before getSeeds removes the picked ones
+      const pool = [
+        ...new Set(
+          ['allTime', 'mediumTerm', 'shortTerm'].flatMap((r) => (allTop[r] && allTop[r].tracks) || [])
+        ),
+      ];
       seeds = this.getSeeds(options, allTop);
+      coherent = (user.features || {}).coherentSeeds !== false ? await pickCluster(pool, 5) : [];
+      if (coherent.length) seeds = { tracks: coherent, artists: [] };
     }
     // learned/extra seeds are capped (see diversity.mixSeeds) so liked songs
     // from earlier playlists can't crowd out the user's own seed slots
@@ -794,7 +804,8 @@ class SpotifyHelper {
       // Tracks you liked from earlier playlists steer the next one.
       extra.push(...taste.pickRandom(likedSeeds, 1));
     }
-    if (extra.length) seeds.tracks = mixSeeds(seeds.tracks, extra, 5, 2);
+    // a matching set of seeds stays as it is; learned songs still count through the artist scores
+    if (extra.length && !coherent.length) seeds.tracks = mixSeeds(seeds.tracks, extra, 5, 2);
     return seeds;
   }
 
