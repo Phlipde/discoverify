@@ -272,6 +272,10 @@ class DiscoverDailyHelper {
     return DiscoverDailyHelper.authedPost('explainTracks', userId, refreshToken, { profileId });
   }
 
+  static syncFeedback(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('syncFeedback', userId, refreshToken);
+  }
+
   static moreLikeThis(userId, refreshToken, trackId) {
     return DiscoverDailyHelper.authedPost('moreLikeThis', userId, refreshToken, {
       trackId,

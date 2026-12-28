@@ -132,6 +132,7 @@ class UserController {
         ...obj.features,
         geminiCurator: UserController.sanitizeCurator(obj.features && obj.features.geminiCurator),
       },
+      feedback: require('../helpers/feedbackPlaylists').publicState(obj.feedback),
       taste: {
         lastLearnedAt: t.lastLearnedAt || null,
         likedArtists: scores.filter((v) => v > 0).length,
@@ -192,6 +193,7 @@ class UserController {
       },
       geminiCurator: UserController.sanitizeCurator(f.geminiCurator),
       dailyMix: require('../helpers/dailyMix').sanitize(f.dailyMix),
+      feedbackPlaylists: f.feedbackPlaylists === true,
     };
   }
 
@@ -286,9 +288,11 @@ class UserController {
     return UserController.filterState(user);
   }
 
-  /** Thumbs up (1), down (-1) or removed (0) for a track. */
-  static async rateTrack(userId, track, rating) {
-    const user = await this.getUser(userId);
+  /**
+   * Applies a thumb to the user object (no save): taste score, ratings list.
+   * Shared by the app's thumbs and the Spotify feedback playlists.
+   */
+  static applyRatingTo(user, track, rating) {
     const r = [1, -1].includes(Number(rating)) ? Number(rating) : 0;
     const ratings = { ...(user.ratings || {}) };
     const prev = ratings[track.id] ? ratings[track.id].r : 0;
@@ -301,8 +305,23 @@ class UserController {
     // keep the newest 1000
     const entries = Object.entries(ratings).sort((a, b) => b[1].at - a[1].at).slice(0, 1000);
     user.ratings = Object.fromEntries(entries);
+<<<<<<< HEAD
     // a thumb is the strongest verdict on a daily-mix source
-    if (r !== 0) mixStats.settle(user.userId, new Map([[track.id, r === 1]]), { override: true });
+    if (r !== 0) {
+      try {
+        mixStats.settle(user.userId, new Map([[track.id, r === 1]]), { override: true });
+      } catch (e) {
+        logger.warn({ event: 'mixstats_failed', err: e.message }, 'Could not record the verdict for the mix statistics');
+      }
+    }
+=======
+  }
+
+  /** Thumbs up (1), down (-1) or removed (0) for a track. */
+  static async rateTrack(userId, track, rating) {
+    const user = await this.getUser(userId);
+    UserController.applyRatingTo(user, track, rating);
+>>>>>>> origin/master
     await user.save();
     return UserController.filterState(user);
   }

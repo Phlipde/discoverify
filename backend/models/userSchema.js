@@ -85,6 +85,8 @@ const defaults = () => ({
   // ListenBrainz: token is stored encrypted (helpers/secretBox) and never sent out
   listenbrainz: { username: '', token: '', useAsSeed: false },
   taste: emptyTaste(),
+  // Spotify feedback playlists: { upId, downId, lastSyncAt, last: {up, down, newUp, newDown}, done: { trackId: 1|-1 } }
+  feedback: { upId: null, downId: null, lastSyncAt: null, last: null, done: {} },
   archive: { playlistId: null, lastArchivedAt: null, lastCount: 0 },
   // [{ id, name, playlistId, playlistOptions, recentTracks, recentlyBlocked, lastRun }]
   extraPlaylists: [],

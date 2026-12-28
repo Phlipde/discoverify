@@ -52,6 +52,7 @@ function record(userKey, chosen, sources, when = Date.now()) {
  * @param {{override?: boolean}} [opts]  thumbs overwrite an earlier verdict
  */
 function settle(userKey, outcomes, opts = {}) {
+  if (!userKey) return;
   const stmt = db().prepare(
     `UPDATE mix_outcomes SET kept = ? WHERE user_key = ? AND track_id = ? ${opts.override ? '' : 'AND kept IS NULL'}`
   );
