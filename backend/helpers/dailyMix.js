@@ -359,7 +359,7 @@ async function buildImpl(user, options, accessToken, deps, extra = {}) {
     let factors = {};
     if (cfg.weighting && user.userId) {
       try {
-        factors = mixStats.factors(mixStats.stats(user.userId, now), available.filter((k) => k !== 'saved'));
+        factors = mixStats.factors(mixStats.stats(user.userId, now), available.filter((k) => k !== 'saved' && k !== 'rediscover'));
       } catch (e) {
         logger.warn({ event: 'mixstats_failed', err: e.message }, 'Could not read mix statistics');
       }
