@@ -119,6 +119,7 @@ export default function RequestExplorer({ me, onError }) {
                 <label htmlFor={listId} className="dd-muted">{def.label}</label>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <input
+                    className="dd-input"
                     id={listId}
                     style={{ flex: '1 1 260px' }}
                     value={values[p] || ''}
@@ -126,6 +127,7 @@ export default function RequestExplorer({ me, onError }) {
                   />
                   {opts.length ? (
                     <select
+                      className="dd-select inline"
                       aria-label={`Pick a real value for ${def.label}`}
                       value=""
                       onChange={(e) => e.target.value !== '' && setValues({ ...values, [p]: opts[Number(e.target.value)].value })}
