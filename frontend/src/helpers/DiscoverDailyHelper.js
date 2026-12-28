@@ -181,6 +181,19 @@ class DiscoverDailyHelper {
     return DiscoverDailyHelper.authedPost('import', userId, refreshToken, { data, learned });
   }
 
+  // Files from Spotify's "download your data", sent one by one (parsed JSON).
+  static importSpotifyFile(userId, refreshToken, file) {
+    return DiscoverDailyHelper.authedPost('spotifyExport/import', userId, refreshToken, { file });
+  }
+
+  static spotifyExportStatus(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('spotifyExport/status', userId, refreshToken);
+  }
+
+  static deleteSpotifyExport(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('spotifyExport/delete', userId, refreshToken);
+  }
+
   static getFilters(userId, refreshToken) {
     return DiscoverDailyHelper.authedPost('filters', userId, refreshToken);
   }

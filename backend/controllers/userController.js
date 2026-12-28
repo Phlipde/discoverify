@@ -10,6 +10,7 @@ const logger = require('../helpers/logger');
 const crypto = require('crypto');
 const history = require('../helpers/historyStore');
 const skipLog = require('../helpers/skipLog');
+const spotifyExport = require('../helpers/spotifyExport');
 const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 const { LANGUAGES } = require('../helpers/language');
@@ -74,6 +75,7 @@ class UserController {
     if (existing) {
       history.forget(existing.userId);
       skipLog.forget(existing.userId);
+      spotifyExport.forget(existing.userId);
     }
 
     const deleteResponse = await UserModel.deleteOne({

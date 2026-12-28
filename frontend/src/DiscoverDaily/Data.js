@@ -29,6 +29,9 @@ export default function DiscoverDailyData() {
   const [file, setFile] = useState(null);
   const [learned, setLearned] = useState(false);
   const input = useRef(null);
+  const spInput = useRef(null);
+  const [sp, setSp] = useState(null); // {stats, signals} of the imported Spotify files
+  const [spMsg, setSpMsg] = useState('');
 
   useEffect(() => {
     const stored = sessionStorage.getItem('discoverDaily_user');
@@ -36,8 +39,57 @@ export default function DiscoverDailyData() {
       window.location = `${window.location.origin}/login`;
       return;
     }
-    setUser(JSON.parse(stored));
+    const u = JSON.parse(stored);
+    setUser(u);
+    DiscoverDailyHelper.spotifyExportStatus(u.userId, u.refreshToken).then(setSp).catch(() => {});
   }, []);
+
+  const pickSpotify = async (ev) => {
+    const files = [...(ev.target.files || [])];
+    ev.target.value = '';
+    if (!files.length) return;
+    setBusy('spotify');
+    setError('');
+    setSpMsg('');
+    const lines = [];
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        const f = files[i];
+        setSpMsg(`Reading ${f.name} (${i + 1} of ${files.length})…`);
+        let json;
+        try {
+          json = JSON.parse(await f.text());
+        } catch (e) {
+          lines.push(`${f.name}: not a JSON file, skipped`);
+          continue;
+        }
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          const r = await DiscoverDailyHelper.importSpotifyFile(user.userId, user.refreshToken, json);
+          lines.push(`${f.name}: ${r.added} new of ${r.rows} entries`);
+        } catch (e) {
+          lines.push(`${f.name}: ${e.message}`);
+        }
+      }
+      setSp(await DiscoverDailyHelper.spotifyExportStatus(user.userId, user.refreshToken));
+      setSpMsg(lines.join('\n'));
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy('');
+  };
+
+  const dropSpotify = async () => {
+    setBusy('spotify');
+    try {
+      await DiscoverDailyHelper.deleteSpotifyExport(user.userId, user.refreshToken);
+      setSp(await DiscoverDailyHelper.spotifyExportStatus(user.userId, user.refreshToken));
+      setSpMsg('Imported Spotify data deleted.');
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy('');
+  };
 
   const doExport = async () => {
     setBusy('export');
@@ -142,6 +194,45 @@ export default function DiscoverDailyData() {
           </div>
         ) : null}
         {done ? <div style={{ marginTop: 'var(--dd-s4)' }}><Notice>{done}</Notice></div> : null}
+      </Card>
+
+      <Card title="Spotify data download">
+        <Help>
+          Request your data in Spotify under Account, Privacy settings, “Download your data”. The
+          “Extended streaming history” package holds every play since you joined, the “Account data”
+          package holds your search queries and library. Unzip them and choose the .json files here
+          (Streaming_History_Audio_*.json, StreamingHistory_music_*.json, SearchQueries.json,
+          YourLibrary.json). They are stored only on this server and are used to learn your taste
+          (favourite artists, what you skip, what you searched for). You can import the same file twice.
+        </Help>
+        <input ref={spInput} type="file" accept="application/json,.json" multiple onChange={pickSpotify} hidden />
+        <div className="dd-btn-row">
+          <Button disabled={!user || !!busy} onClick={() => spInput.current && spInput.current.click()}>
+            {busy === 'spotify' ? 'Importing…' : 'Choose files…'}
+          </Button>
+          {sp && (sp.stats.plays || sp.stats.searches || sp.stats.library) ? (
+            <Button variant="ghost" disabled={!!busy} onClick={dropSpotify}>Delete imported data</Button>
+          ) : null}
+        </div>
+        {spMsg ? <div style={{ marginTop: 'var(--dd-s4)', whiteSpace: 'pre-line' }}><Notice>{spMsg}</Notice></div> : null}
+        {sp && (sp.stats.plays || sp.stats.searches || sp.stats.library) ? (
+          <div style={{ marginTop: 'var(--dd-s4)' }}>
+            <Help>
+              {`Stored: ${sp.stats.plays} plays`}
+              {sp.stats.firstPlay ? ` (${sp.stats.firstPlay.slice(0, 10)} to ${sp.stats.lastPlay.slice(0, 10)})` : ''}
+              {`, ${sp.stats.searches} searches, ${sp.stats.library} library songs.`}
+            </Help>
+            {sp.signals.topArtists.length ? (
+              <Help>{`Top artists (recent plays count more): ${sp.signals.topArtists.map((a) => a.artist).join(', ')}.`}</Help>
+            ) : null}
+            {sp.signals.skippedArtists.length ? (
+              <Help>{`Mostly skipped: ${sp.signals.skippedArtists.map((a) => a.artist).join(', ')}.`}</Help>
+            ) : null}
+            {sp.signals.searches.length ? (
+              <Help>{`Latest searches: ${sp.signals.searches.map((q) => q.query).join(', ')}.`}</Help>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
     </Shell>
   );

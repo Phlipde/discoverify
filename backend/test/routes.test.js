@@ -320,3 +320,49 @@ test('import restores taste, ratings and history only when asked', async () => {
   assert.strictEqual(again.body.learned.history, 0);
   assert.strictEqual(again.body.historyCount, base0 + 1);
 });
+
+test('Spotify data download: imports both formats, dedupes, derives signals, deletes', async () => {
+  const auth = { userId: 'me', accessToken: 'tok-me' };
+  const day = 86400000;
+  const iso = (ago) => new Date(Date.now() - ago * day).toISOString();
+  const ext = [];
+  // fan of Alpha (recent, completed), Beta played long ago, Gamma always skipped
+  for (let i = 0; i < 6; i += 1) {
+    ext.push({ ts: iso(i + 1), ms_played: 200000, master_metadata_track_name: 'A Song', master_metadata_album_artist_name: 'Alpha', master_metadata_album_album_name: 'LP', spotify_track_uri: 'spotify:track:AAAAAAAAAAAAAAAAAAAAAA', reason_end: 'trackdone', skipped: false });
+    ext.push({ ts: iso(500 + i), ms_played: 200000, master_metadata_track_name: 'Old Song', master_metadata_album_artist_name: 'Beta', spotify_track_uri: 'spotify:track:BBBBBBBBBBBBBBBBBBBBBB', reason_end: 'trackdone', skipped: null });
+    ext.push({ ts: iso(2 + i), ms_played: 3000, master_metadata_track_name: 'Noise', master_metadata_album_artist_name: 'Gamma', spotify_track_uri: 'spotify:track:CCCCCCCCCCCCCCCCCCCCCC', reason_end: 'fwdbtn', skipped: true });
+  }
+  ext.push({ ts: iso(1), ms_played: 1000, master_metadata_track_name: null, episode_name: 'A podcast', spotify_track_uri: null });
+  let r = await post('/spotifyExport/import', { ...auth, file: ext });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.body.kind, 'extended');
+  assert.strictEqual(r.body.added, 18); // the podcast row is ignored
+  // the older package: same plays again (minute precision) must not double
+  const acct = [{ endTime: new Date(Date.parse(ext[0].ts)).toISOString().slice(0, 16).replace('T', ' '), artistName: 'Alpha', trackName: 'A Song', msPlayed: 200000 }];
+  r = await post('/spotifyExport/import', { ...auth, file: acct });
+  assert.strictEqual(r.body.kind, 'streaming');
+  assert.strictEqual(r.body.added, 1); // no spotify uri there, so a different key: harmless overlap
+  r = await post('/spotifyExport/import', { ...auth, file: ext });
+  assert.strictEqual(r.body.added, 0);
+  r = await post('/spotifyExport/import', { ...auth, file: [{ searchTime: iso(1), searchQuery: 'daft punk', searchInteractionURIs: ['spotify:artist:DDDDDDDDDDDDDDDDDDDDDD', 'javascript:alert(1)'] }, { searchTime: iso(2), searchQuery: 'Daft Punk' }] });
+  assert.strictEqual(r.body.kind, 'search');
+  r = await post('/spotifyExport/import', { ...auth, file: { tracks: [{ artist: 'Alpha', album: 'LP', track: 'A Song', uri: 'spotify:track:AAAAAAAAAAAAAAAAAAAAAA' }] } });
+  assert.strictEqual(r.body.kind, 'library');
+  assert.strictEqual((await post('/spotifyExport/import', { ...auth, file: { hello: 1 } })).status, 500);
+  assert.strictEqual((await post('/spotifyExport/import', { userId: 'me', file: ext })).status, 403);
+
+  const { signals } = (await post('/spotifyExport/status', auth)).body;
+  assert.strictEqual(signals.topArtists[0].artist, 'Alpha');
+  assert.ok(!signals.topArtists.some((a) => a.artist === 'Gamma'), 'skipped artist has no positive score');
+  assert.deepStrictEqual(signals.skippedArtists.map((a) => a.artist), ['Gamma']);
+  assert.ok(signals.rediscover.some((x) => x.artist === 'Beta'));
+  assert.ok(!signals.rediscover.some((x) => x.artist === 'Alpha'));
+  assert.strictEqual(signals.searches.length, 1); // same query in another case counts once
+  assert.strictEqual(signals.searches[0].count, 2);
+  assert.deepStrictEqual(signals.searchedIds.artists, ['DDDDDDDDDDDDDDDDDDDDDD']);
+  assert.strictEqual(signals.library.length, 1);
+
+  r = await post('/spotifyExport/delete', auth);
+  assert.strictEqual(r.body.stats.plays, 0);
+  assert.strictEqual(r.body.stats.searches, 0);
+});

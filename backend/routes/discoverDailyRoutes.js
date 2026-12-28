@@ -21,6 +21,7 @@ const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
 const userExport = require('../helpers/userExport');
+const spotifyExport = require('../helpers/spotifyExport');
 
 const router = express.Router();
 
@@ -862,6 +863,36 @@ router.post(
   filterRoute(async (userId, body) => {
     const { state, ...summary } = await userExport.applyImport(userId, body.data, { learned: body.learned === true });
     return { ...summary, ...state };
+  })
+);
+
+// ---- Spotify "download your data" files (see helpers/spotifyExport.js) ----
+
+const exportKey = async (userId) => (await UserController.getUser(userId)).userId;
+
+// one parsed JSON file per request
+router.post(
+  '/spotifyExport/import',
+  filterRoute(async (userId, body) => {
+    const key = await exportKey(userId);
+    const r = spotifyExport.importFile(key, body.file);
+    return { ...r, stats: spotifyExport.stats(key) };
+  })
+);
+
+router.post(
+  '/spotifyExport/status',
+  filterRoute(async (userId) => {
+    const key = await exportKey(userId);
+    return { stats: spotifyExport.stats(key), signals: spotifyExport.getSignals(key, { limit: 12 }) };
+  })
+);
+
+router.post(
+  '/spotifyExport/delete',
+  filterRoute(async (userId) => {
+    spotifyExport.forget(await exportKey(userId));
+    return { stats: spotifyExport.stats(await exportKey(userId)) };
   })
 );
 
