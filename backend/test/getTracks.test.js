@@ -1,4 +1,5 @@
 process.env.DB_PATH = ':memory:';
+process.env.MB_DELAY_MS = '0';
 process.env.SPOTIFY_API_CLIENT_SECRET = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -25,8 +26,11 @@ const fetchStub = (url) => {
     const n = decodeURIComponent(url.split('uris=')[1]).split(',').length;
     return respond(new Array(n).fill(false));
   }
-  const m = url.match(/\/artists\/([^/?]+)$/);
-  if (m) return respond({ id: m[1], genres: m[1] === 'hs' ? ['hörspiel'] : ['pop'] });
+  if (url.includes('musicbrainz.org')) {
+    // genres come from MusicBrainz tags now
+    const name = new URL(url).searchParams.get('query').replace(/^artist:"|"$/g, '');
+    return respond({ artists: [{ id: 'mb', name, score: 100, tags: [{ name: name === 'Krimi' ? 'Hörspiel' : 'pop', count: 2 }] }] });
+  }
   return respond({});
 };
 require.cache[require.resolve('node-fetch')] = { id: 'node-fetch', filename: 'node-fetch', loaded: true, exports: fetchStub };

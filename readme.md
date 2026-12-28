@@ -28,10 +28,10 @@ This fork is meant to run privately for one person. Changes from upstream:
 - **Pick your playlist.** On *Filters & Playlist* you can choose one of your own playlists instead of letting the app create "Discover Daily". The chosen playlist is fully replaced on every update.
 - **Filters** (also on *Filters & Playlist*):
   - Blocked artists (one-click "block" from the last playlist).
-  - Blocked genre keywords, matched against the artists' Spotify genres, accent-insensitive (defaults: hörspiel, hörbuch, kinderhörspiel, audiobook, audio drama, spoken word, lesung).
+  - Blocked genre keywords, matched against the artists' genre tags (Spotify no longer sends genres; they come from MusicBrainz, cached per artist, about 150 new artists per run), accent-insensitive (defaults: hörspiel, hörbuch, kinderhörspiel, audiobook, audio drama, spoken word, lesung).
   - Audiobook patterns: track titles like "Kapitel 12", "Chapter 4", "Folge 7", "Teil 3 -" and album names with Hörbuch / Hörspiel / ungekürzt / unabridged / Lesung.
   - Optional max track length.
-  - AI-generated music, best effort: an experimental Deezer label check (run `yarn probe:deezer <ISRC>` to see what Deezer's API returns) and an optional heuristic that flags artists with no genres and many releases in the last 12 months.
+  - AI-generated music, best effort: an optional heuristic that flags artists with no genre tags and many releases in the last 12 months. (Deezer's public API has no AI label, so that check was removed.)
 
 ### Run it
 

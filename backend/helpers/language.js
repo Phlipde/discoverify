@@ -10,12 +10,11 @@ const fetch = require('node-fetch');
 const TrackLanguage = require('../models/trackLanguageSchema');
 const ArtistCache = require('../models/artistCacheSchema');
 const logger = require('./logger');
+const { mbThrottle } = require('./artistGenres');
 
 const UA = 'Discoverify (self-hosted; github.com/Phlipde/discoverify)';
 const DAY_MS = 24 * 3600 * 1000;
 const RETRY_UNKNOWN_DAYS = 14;
-const MB_DELAY_MS = Number(process.env.MB_DELAY_MS || 1100);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const LANGUAGES = {
   de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano',
@@ -123,11 +122,8 @@ async function fetchLyricsLanguage(track) {
   }
 }
 
-let lastMb = 0;
 async function fetchArtistCountry(name) {
-  const wait = lastMb + MB_DELAY_MS - Date.now();
-  if (wait > 0) await sleep(wait);
-  lastMb = Date.now();
+  await mbThrottle();
   try {
     const q = new URLSearchParams({ query: `artist:"${name.replace(/"/g, '')}"`, fmt: 'json', limit: '3' });
     const res = await fetch(`https://musicbrainz.org/ws/2/artist/?${q}`, { headers: { 'User-Agent': UA } });

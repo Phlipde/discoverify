@@ -24,11 +24,10 @@ test('user create/find/save/delete with defaults and dates', async () => {
 
 test('filter controller: sanitize, block, unblock, dismiss', async () => {
   await UserModel.create({ userId: encryptUserId('me'), refreshToken: 'r2', flaggedArtists: [{ id: 'x', name: 'X', reason: 'r' }] });
-  let s = await UserController.updateFilters('me', { blockedGenres: [' Hörspiel ', 'hörspiel', ''], maxDurationMinutes: '-3', ai: { heuristicAction: 'nope', useDeezer: 1 } });
+  let s = await UserController.updateFilters('me', { blockedGenres: [' Hörspiel ', 'hörspiel', ''], maxDurationMinutes: '-3', ai: { heuristicAction: 'nope' } });
   assert.deepStrictEqual(s.filters.blockedGenres, ['hörspiel']);
   assert.strictEqual(s.filters.maxDurationMinutes, 0);
   assert.strictEqual(s.filters.ai.heuristicAction, 'flag');
-  assert.strictEqual(s.filters.ai.useDeezer, true);
   s = await UserController.blockArtist('me', { id: 'x', name: 'X' });
   assert.deepStrictEqual(s.filters.blockedArtists, [{ id: 'x', name: 'X' }]);
   assert.strictEqual(s.flaggedArtists.length, 0);
