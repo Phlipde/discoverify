@@ -1,10 +1,10 @@
 // "No Indian music, rather no Turkish music": a rule that works without any
 // network call, on what a track already carries (title, artists, album when
-// loaded, ISRC) plus artist genres when they are known.
+// loaded, ISRC) plus artist genre tags and home country (MusicBrainz) when known.
 //
 // Why a separate rule: the language filter has no Hindi, Punjabi, Telugu ...
-// at all, lyrics are often missing, Spotify no longer reliably sends artist
-// genres, and Punjabi releases often have no Indian label code. So several
+// at all, lyrics are often missing, Spotify no longer sends artist genres at
+// all (they come from MusicBrainz tags now), and Punjabi releases often have no Indian label code. So several
 // weak signals are combined; one strong signal is enough.
 //
 // Strong:  Indian script in a name, ISRC country IN, a known artist, a genre
@@ -57,7 +57,7 @@ function textsOf(track) {
 /**
  * @returns {{region: 'indian'|'turkish', why: string}|null} a strong hit
  */
-function detect(track, genres = []) {
+function detect(track, genres = [], artistCountry = []) {
   const text = textsOf(track);
   const country = countryFromIsrc(track);
   const artists = (track.artists || []).map((a) => norm(a.name));
@@ -67,6 +67,7 @@ function detect(track, genres = []) {
   if (country === 'IN') return { region: 'indian', why: 'label country IN' };
   const known = artists.find((a) => INDIAN_ARTISTS.has(a));
   if (known) return { region: 'indian', why: `known artist ${known}` };
+  if (artistCountry.includes('IN')) return { region: 'indian', why: 'artist from India (MusicBrainz)' };
   if (INDIAN_GENRE.test(genreText)) return { region: 'indian', why: 'genre tag' };
   if (INDIAN_WORDS.test(text)) return { region: 'indian', why: 'title or album names an Indian language' };
   if (FILM_TITLE.test(track.name || '') && (!country || country === 'IN')) {
@@ -77,6 +78,7 @@ function detect(track, genres = []) {
   if (country === 'TR') return { region: 'turkish', why: 'label country TR' };
   const tk = artists.find((a) => TURKISH_ARTISTS.has(a));
   if (tk) return { region: 'turkish', why: `known artist ${tk}` };
+  if (artistCountry.includes('TR')) return { region: 'turkish', why: 'artist from Turkey (MusicBrainz)' };
   if (TURKISH_GENRE.test(genreText)) return { region: 'turkish', why: 'genre tag' };
   return null;
 }
@@ -85,10 +87,11 @@ function detect(track, genres = []) {
  * @param {object[]} tracks
  * @param {{indian?: string, turkish?: string}} settings  user.filters.regions
  * @param {Map<string,string[]>} [artistGenres]
+ * @param {Map<string,string>} [artistCountries] artist id -> ISO-2 from MusicBrainz
  * @returns {{kept: object[], blocked: {track: object, reason: string}[], demoted: number}}
  *   kept keeps its order, demoted songs are moved to the end
  */
-function applyRegions(tracks, settings, artistGenres = new Map()) {
+function applyRegions(tracks, settings, artistGenres = new Map(), artistCountries = new Map()) {
   const s = { ...DEFAULTS, ...(settings || {}) };
   if (s.indian === 'off' && s.turkish === 'off') return { kept: tracks, blocked: [], demoted: 0 };
 
@@ -96,7 +99,8 @@ function applyRegions(tracks, settings, artistGenres = new Map()) {
   const flaggedArtists = new Map(); // artist id -> hit
   for (const t of tracks) {
     const genres = (t.artists || []).flatMap((a) => artistGenres.get(a.id) || []);
-    const hit = detect(t, genres);
+    const countries = (t.artists || []).map((a) => artistCountries.get(a.id)).filter(Boolean);
+    const hit = detect(t, genres, countries);
     if (hit) {
       hits.set(t.id, hit);
       (t.artists || []).forEach((a) => a.id && !flaggedArtists.has(a.id) && flaggedArtists.set(a.id, hit));

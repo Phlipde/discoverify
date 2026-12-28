@@ -6,7 +6,6 @@
         "startCron": "node cronService.js",
         "force:update-all-users": "node scripts/forceUpdateAllUsers.js",
         "dev": "nodemon app.js",
-        "probe:deezer": "node scripts/probeDeezer.js",
         "test": "node --test"
     },
     "dependencies": {

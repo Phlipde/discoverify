@@ -41,7 +41,6 @@ const defaults = () => ({
     // Leave out Indian music / push Turkish music back; see helpers/regions.js
     regions: { indian: 'off', turkish: 'off' },
     ai: {
-      useDeezer: false,
       heuristics: false,
       // 'flag' = only list the artist for review, 'block' = also keep it out
       heuristicAction: 'flag',

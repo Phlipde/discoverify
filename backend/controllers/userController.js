@@ -414,7 +414,6 @@ class UserController {
         current.language || {}
       ),
       ai: {
-        useDeezer: !!ai.useDeezer,
         heuristics: !!ai.heuristics,
         heuristicAction: ai.heuristicAction === 'block' ? 'block' : 'flag',
         heuristicReleaseThreshold: Math.max(

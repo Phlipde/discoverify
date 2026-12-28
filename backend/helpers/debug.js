@@ -1,10 +1,11 @@
 // Admin debug page: checks the assumptions this app makes about Spotify,
-// ReccoBeats and Deezer. Each check costs at most one request per service,
+// ReccoBeats and MusicBrainz. Each check costs at most one request per service,
 // and Spotify checks are skipped while Spotify has paused the app.
 const { limitedFetch } = require('./spotifyLimiter');
 const limiter = require('./spotifyLimiter');
 const usage = require('./usage');
 const recs = require('./recommendations');
+const { fetchArtistGenres } = require('./artistGenres');
 const UserController = require('../controllers/userController');
 
 const RECCO = 'https://api.reccobeats.com/v1/track/recommendation';
@@ -16,7 +17,12 @@ async function seedOf(userId) {
   const user = await UserController.getUser(userId);
   const t = user && (user.recentTracks || [])[0];
   if (!t || !t.id) return null;
-  return { trackId: t.id, name: t.name, artistId: t.artists && t.artists[0] && t.artists[0].id };
+  return {
+    trackId: t.id,
+    name: t.name,
+    artistId: t.artists && t.artists[0] && t.artists[0].id,
+    artistName: t.artists && t.artists[0] && t.artists[0].name,
+  };
 }
 
 async function spotifyJson(url, accessToken) {
@@ -110,17 +116,18 @@ const CHECKS = [
   },
   {
     id: 'genres',
-    title: 'Artist genres from Spotify',
-    assumption: 'GET /artists/{id} still returns a genres list (otherwise genre filters and 290 lookups are wasted).',
-    spotify: true,
-    run: async ({ seed, accessToken }) => {
-      if (!seed || !seed.artistId) return result('skipped', 'No recent song to take an artist from.');
-      const r = await spotifyJson(`https://api.spotify.com/v1/artists/${seed.artistId}`, accessToken);
-      if (!r.ok) return result('fail', `Spotify answered HTTP ${r.status}.`, { body: r.body });
-      const data = { keys: keysOf(r.body), genres: r.body.genres };
-      return Array.isArray(r.body.genres)
-        ? result(r.body.genres.length ? 'ok' : 'warn', r.body.genres.length ? `Genres present: ${r.body.genres.join(', ')}` : 'genres exists but is empty for this artist (try another).', data)
-        : result('fail', 'No genres field: Spotify no longer sends it. Genre filters cannot work.', data);
+    title: 'Artist genres from MusicBrainz',
+    assumption: 'MusicBrainz artist search answers with tags (genres) for a known artist. Spotify no longer sends genres, so all genre filters depend on this.',
+    spotify: false,
+    run: async ({ seed }) => {
+      if (!seed || !seed.artistName) return result('skipped', 'No recent song to take an artist from.');
+      const r = await fetchArtistGenres(seed.artistName);
+      if (r.failed) return result('fail', 'MusicBrainz did not answer (rate limit or network).', { artist: seed.artistName });
+      const data = { artist: seed.artistName, ...r };
+      if (!r.matched) return result('warn', `MusicBrainz does not know "${seed.artistName}" under that exact name (try another artist).`, data);
+      return r.genres.length
+        ? result('ok', `Tags for ${seed.artistName}: ${r.genres.join(', ')}`, data)
+        : result('warn', `${seed.artistName} is known but has no tags; such artists pass genre filters.`, data);
     },
   },
   {
@@ -171,28 +178,6 @@ const CHECKS = [
       return r.ok && r.body && r.body.snapshot_id
         ? result('ok', 'snapshot_id is returned.', { snapshot_id: r.body.snapshot_id })
         : result('fail', `HTTP ${r.status}: ${JSON.stringify(r.body)}`, { body: r.body });
-    },
-  },
-  {
-    id: 'deezer',
-    title: 'Deezer AI label',
-    assumption: 'Deezer\'s public track data has a field that marks AI-generated music.',
-    spotify: false,
-    run: async ({ seed }) => {
-      if (!seed) return result('skipped', 'No recent song to get an ISRC from.');
-      const r = await recco(seed.trackId);
-      const isrc = r.body && r.body.content && r.body.content.map((i) => i.isrc).find(Boolean);
-      if (!isrc) return result('skipped', 'ReccoBeats gave no ISRC to look up.');
-      // eslint-disable-next-line global-require
-      const fetch = require('node-fetch');
-      const res = await fetch(`https://api.deezer.com/track/isrc:${encodeURIComponent(isrc)}`);
-      const body = await res.json().catch(() => null);
-      if (!res.ok || !body || body.error) return result('fail', `Deezer answered HTTP ${res.status}: ${JSON.stringify(body && body.error)}`, { isrc });
-      const hits = [...keysOf(body), ...keysOf(body.album)].filter((k) => /\bai\b|artificial|generated|synthetic/i.test(k));
-      const data = { isrc, trackKeys: keysOf(body), albumKeys: keysOf(body.album), possibleAiFields: hits };
-      return hits.length
-        ? result('ok', `Possible AI fields: ${hits.join(', ')}`, data)
-        : result('warn', 'Deezer answered, but no field looks like an AI label. The AI check cannot work with this data.', data);
     },
   },
 ];

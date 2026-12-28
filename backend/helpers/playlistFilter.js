@@ -5,13 +5,10 @@ const { limitedFetch: fetch, withFeature } = require('./spotifyLimiter');
 
 const ArtistCache = require('../models/artistCacheSchema');
 const { checkTrack } = require('./trackFilter');
-const {
-  checkDeezer,
-  countRecentReleases,
-  isHeuristicSuspicious,
-} = require('./aiDetector');
+const { countRecentReleases, isHeuristicSuspicious } = require('./aiDetector');
 const { resolveLanguages } = require('./language');
 const { applyRegions } = require('./regions');
+const { ensureGenres } = require('./artistGenres');
 const logger = require('./logger');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,8 +17,6 @@ const CACHE_DAYS = 30;
 function isStale(date, days = CACHE_DAYS) {
   return !date || Date.now() - new Date(date).getTime() > days * DAY_MS;
 }
-
-let genresUnavailableUntil = 0;
 
 async function spotifyGet(url, accessToken, attempt = 0) {
   const res = await fetch(url, {
@@ -78,56 +73,23 @@ async function filterTracksImpl(user, tracks, accessToken) {
   const needGenres =
     (filters.blockedGenres && filters.blockedGenres.length > 0) ||
     ai.heuristics ||
+    (filters.regions && (filters.regions.indian === 'block' || ['block', 'demote'].includes(filters.regions.turkish))) ||
     (filters.language && filters.language.enabled);
   const cache = await loadCache([...artists.keys()]);
   const dirty = new Set();
 
-  if (needGenres && Date.now() >= genresUnavailableUntil) {
-    for (const artist of artists.values()) {
-      const doc = await getOrCreate(cache, artist);
-      if (isStale(doc.genresFetchedAt)) {
-        const full = await spotifyGet(
-          `https://api.spotify.com/v1/artists/${artist.id}`,
-          accessToken
-        );
-        if (full) {
-          if (full.genres === undefined) {
-            // Spotify stopped sending genres for artists: every lookup would
-            // be a wasted request. Stop for a day instead of one per artist.
-            genresUnavailableUntil = Date.now() + DAY_MS;
-            logger.warn(
-              { event: 'artist_genres_unavailable' },
-              'Spotify returned no genres for an artist; skipping genre lookups for 24h'
-            );
-            break;
-          }
-          doc.genres = full.genres;
-          doc.genresFetchedAt = new Date();
-          dirty.add(doc);
-        }
-      }
+  let genreInfo = null;
+  if (needGenres) {
+    genreInfo = await ensureGenres(artists, (artist) => getOrCreate(cache, artist), dirty);
+    if (genreInfo.pending > 0) {
+      logger.info(
+        { event: 'genres_pending', ...genreInfo },
+        `Genre data still missing for ${genreInfo.pending} of ${genreInfo.total} artists`
+      );
     }
   }
 
   const aiArtistIds = new Set();
-
-  if (ai.useDeezer) {
-    for (const t of tracks) {
-      const primary = (t.artists || [])[0];
-      if (!primary) continue;
-      const doc = await getOrCreate(cache, primary);
-      if (isStale(doc.deezerCheckedAt)) {
-        const isrc = t.external_ids && t.external_ids.isrc;
-        const result = await checkDeezer(isrc);
-        if (result !== null) {
-          doc.deezerAi = result || doc.deezerAi === true;
-          doc.deezerCheckedAt = new Date();
-          dirty.add(doc);
-        }
-      }
-      if (doc.deezerAi) aiArtistIds.add(primary.id);
-    }
-  }
 
   if (ai.heuristics) {
     const threshold = ai.heuristicReleaseThreshold || 12;
@@ -135,6 +97,8 @@ async function filterTracksImpl(user, tracks, accessToken) {
     for (const artist of artists.values()) {
       const doc = await getOrCreate(cache, artist);
       if ((doc.genres || []).length > 0) continue;
+      // no verdict before the genre lookup has answered for this artist
+      if (!doc.genresFetchedAt) continue;
       if (isStale(doc.heuristicCheckedAt)) {
         const albums = await spotifyGet(
           `https://api.spotify.com/v1/artists/${artist.id}/albums?include_groups=album,single&limit=50`,
@@ -154,7 +118,7 @@ async function filterTracksImpl(user, tracks, accessToken) {
           user.flaggedArtists.push({
             id: artist.id,
             name: artist.name,
-            reason: `no genres, ${doc.releasesLastYear} releases in 12 months`,
+            reason: `no genre tags, ${doc.releasesLastYear} releases in 12 months`,
             flaggedAt: new Date(),
           });
         }
@@ -186,7 +150,10 @@ async function filterTracksImpl(user, tracks, accessToken) {
   }
 
   // Indian / Turkish music: works on what the tracks carry, see regions.js
-  const regional = applyRegions(kept, filters.regions, artistGenres);
+  const artistCountries = new Map(
+    [...cache.values()].filter((d) => d.country).map((d) => [d.artistId, d.country])
+  );
+  const regional = applyRegions(kept, filters.regions, artistGenres, artistCountries);
   regional.blocked.forEach((b) => blocked.push({ track: trackSummary(b.track), reason: b.reason }));
   kept.splice(0, kept.length, ...regional.kept);
 
@@ -201,7 +168,7 @@ async function filterTracksImpl(user, tracks, accessToken) {
     );
   }
 
-  return { kept, blocked };
+  return { kept, blocked, genres: genreInfo };
 }
 
 const filterTracks = (...args) => withFeature('filters', () => filterTracksImpl(...args));

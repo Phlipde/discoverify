@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { countRecentReleases, isHeuristicSuspicious, findAiFlag } = require('../helpers/aiDetector');
+const { countRecentReleases, isHeuristicSuspicious } = require('../helpers/aiDetector');
 
 test('counts releases from the last 12 months', () => {
   const now = Date.parse('2026-12-14');
@@ -12,11 +12,4 @@ test('heuristic needs no genres and many releases', () => {
   assert.strictEqual(isHeuristicSuspicious([], 20, 12), true);
   assert.strictEqual(isHeuristicSuspicious(['pop'], 20, 12), false);
   assert.strictEqual(isHeuristicSuspicious([], 3, 12), false);
-});
-
-test('finds AI-looking flags only when true', () => {
-  assert.strictEqual(findAiFlag({ ai_generated: true }), true);
-  assert.strictEqual(findAiFlag({ is_ai: 1 }), true);
-  assert.strictEqual(findAiFlag({ ai_generated: false, title: 'ai' }), false);
-  assert.strictEqual(findAiFlag({ explicit_lyrics: true, available: true }), false);
 });

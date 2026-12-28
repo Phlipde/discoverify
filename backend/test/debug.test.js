@@ -5,7 +5,7 @@ const assert = require('node:assert');
 
 const urls = [];
 const json = (b, status = 200, headers = {}) => ({ ok: status < 400, status, headers: { get: (h) => headers[h.toLowerCase()] || null }, json: async () => b });
-let artistBody = { id: 'art1', name: 'A', genres: ['rock'] };
+let mbBody = { artists: [{ id: 'mb1', name: 'A', score: 100, country: 'DE', tags: [{ name: 'Rock', count: 3 }] }] };
 require.cache[require.resolve('node-fetch')] = {
   id: 'node-fetch', filename: 'node-fetch', loaded: true,
   exports: async (url) => {
@@ -16,8 +16,7 @@ require.cache[require.resolve('node-fetch')] = {
         { trackTitle: 'S2', href: 'https://open.spotify.com/track/t2', artists: [] },
       ] });
     }
-    if (url.includes('deezer.com')) return json({ id: 1, title: 'x', album: { id: 2 }, explicit_lyrics: false });
-    if (url.includes('/artists/')) return json(artistBody);
+    if (url.includes('musicbrainz.org')) return json(mbBody);
     if (url.includes('/me/library/contains')) return json([false]);
     return json({});
   },
@@ -50,19 +49,13 @@ test('the ReccoBeats check says how many items can be light tracks', async () =>
   assert.strictEqual(r.data.of, 2);
 });
 
-test('the genres check notices a missing genres field', async () => {
-  limiter._reset();
-  assert.strictEqual((await debug.runCheck('genres', ctx)).status, 'ok');
-  artistBody = { id: 'art1', name: 'A' };
-  const r = await debug.runCheck('genres', ctx);
-  assert.strictEqual(r.status, 'fail');
-  assert.match(r.detail, /No genres field/);
-});
-
-test('the Deezer check reports when no AI field exists', async () => {
-  const r = await debug.runCheck('deezer', ctx);
-  assert.strictEqual(r.status, 'warn');
-  assert.deepStrictEqual(r.data.possibleAiFields, []);
+test('the genres check reads MusicBrainz tags and notices an unknown artist', async () => {
+  process.env.MB_DELAY_MS = '0';
+  const ok = await debug.runCheck('genres', ctx);
+  assert.strictEqual(ok.status, 'ok');
+  assert.deepStrictEqual(ok.data.genres, ['rock']);
+  mbBody = { artists: [] };
+  assert.strictEqual((await debug.runCheck('genres', ctx)).status, 'warn');
 });
 
 test('during a Spotify pause the Spotify checks are skipped without a request', async () => {
@@ -70,7 +63,7 @@ test('during a Spotify pause the Spotify checks are skipped without a request', 
   require.cache[require.resolve('node-fetch')].exports = async () => json({}, 429, { 'retry-after': '3600' });
   await limiter.limitedFetch('https://api.spotify.com/v1/me', {}); // learns the ban
   const before = urls.length;
-  for (const id of ['genres', 'track', 'library', 'snapshot']) {
+  for (const id of ['track', 'library', 'snapshot']) {
     // eslint-disable-next-line no-await-in-loop
     assert.strictEqual((await debug.runCheck(id, ctx)).status, 'skipped', id);
   }

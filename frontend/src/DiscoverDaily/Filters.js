@@ -101,9 +101,32 @@ const LANGUAGE_OPTIONS = [
 ];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+function GenreStatus({ status }) {
+  if (!status) return null;
+  const { artists, withGenres, noTags, notFound, unchecked } = status;
+  if (artists === 0 || withGenres === 0) {
+    return (
+      <Notice kind="warn">
+        No genre data yet. Songs are not filtered by genre until artists have been looked up
+        on MusicBrainz (about 150 new artists per daily run); until then they all pass.
+      </Notice>
+    );
+  }
+  const covered = Math.round((withGenres / artists) * 100);
+  return (
+    <Notice kind={covered < 50 ? 'warn' : 'ok'}>
+      Genre tags known for {withGenres} of {artists} artists ({covered}%).
+      {notFound + noTags > 0 ? ` ${notFound + noTags} have none on MusicBrainz` : ''}
+      {unchecked > 0 ? `${notFound + noTags > 0 ? ', ' : ' '}${unchecked} not looked up yet` : ''}.
+      Songs by artists without tags pass the genre, region and language-by-genre filters.
+    </Notice>
+  );
+}
+
 export default function DiscoverDailyFilters() {
   const [user, setUser] = useState(null);
   const [state, setState] = useState(null);
+  const [genreStatus, setGenreStatus] = useState(null);
   const [filters, setFilters] = useState(null);
   const [playlists, setPlaylists] = useState([]);
   const [playlistId, setPlaylistId] = useState(null);
@@ -152,7 +175,9 @@ export default function DiscoverDailyFilters() {
     const usr = JSON.parse(stored);
     setUser(usr);
     run(async () => {
-      apply(await DiscoverDailyHelper.getFilters(usr.userId, usr.refreshToken));
+      const first = await DiscoverDailyHelper.getFilters(usr.userId, usr.refreshToken);
+      setGenreStatus(first.genreStatus || null);
+      apply(first);
       const pl = await DiscoverDailyHelper.getOwnPlaylists(
         usr.userId,
         usr.refreshToken
@@ -521,9 +546,11 @@ export default function DiscoverDailyFilters() {
         <>
           <Card title="Genres and audiobooks">
             <Help>
-              A song is skipped if one of its artists has a Spotify genre
-              containing one of these words (accents are ignored).
+              A song is skipped if one of its artists has a genre tag
+              containing one of these words (accents are ignored). Spotify no
+              longer provides genres, so the tags come from MusicBrainz.
             </Help>
+            <GenreStatus status={genreStatus} />
             <div className="dd-chips">
               {filters.blockedGenres.map((g) => (
                 <Chip key={g} onRemove={() => set({ blockedGenres: filters.blockedGenres.filter((x) => x !== g) })}>
@@ -657,18 +684,13 @@ export default function DiscoverDailyFilters() {
           <Card title="AI-generated music">
             <Help>
               Best effort: no service catches all AI music. Blocking artists is the reliable tool.
+              (There is no AI label in Deezer’s public data, so that check is gone.)
             </Help>
-            <Check
-              checked={filters.ai.useDeezer}
-              onChange={(v) => setAi({ useDeezer: v })}
-              title="Check Deezer’s AI label"
-              desc="Experimental."
-            />
             <Check
               checked={filters.ai.heuristics}
               onChange={(v) => setAi({ heuristics: v })}
               title="Flag suspicious artists"
-              desc="Artists with no genres and many releases in the last 12 months."
+              desc="Artists with no genre tags and many releases in the last 12 months. Only judged after their genre lookup has run."
             />
             {filters.ai.heuristics ? (
               <div className="dd-inline-field" style={{ paddingLeft: 34 }}>

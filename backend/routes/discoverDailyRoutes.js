@@ -24,6 +24,8 @@ const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
 const userExport = require('../helpers/userExport');
 const spotifyExport = require('../helpers/spotifyExport');
+const ArtistCache = require('../models/artistCacheSchema');
+const { summarizeCache } = require('../helpers/artistGenres');
 
 const router = express.Router();
 
@@ -436,6 +438,7 @@ router.post(
     ...UserController.filterState(await UserController.getUser(userId)),
     isAdmin: isAdminId(userId),
     geminiConfigured: gemini.configured(),
+    genreStatus: summarizeCache(await ArtistCache.find({})),
   }))
 );
 
