@@ -13,6 +13,7 @@ const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 const history = require('./historyStore');
 const { diversify, mixSeeds } = require('./diversity');
+const aiEditor = require('./aiEditor');
 const { pickCluster } = require('./seedCluster');
 const skipLog = require('./skipLog');
 const taste = require('./taste');
@@ -368,8 +369,18 @@ class SpotifyHelper {
     if (spread.deferred) {
       logger.info({ event: 'diversity', deferred: spread.deferred }, 'Moved songs back to keep the list varied');
     }
+    // AI editor (opt-in, real runs only): one Gemini request reorders the list and drops misfits;
+    // on any problem the list stays as it is
+    let editorTheme = '';
+    let finalList = spread.list;
+    const aiCfg = aiEditor.config(user);
+    if (aiCfg.enabled && profileKey === MAIN_PROFILE && !dryRun) {
+      const edited = await aiEditor.edit(user, spread.list, { size: PLAYLIST_SIZE, userKey: user.userId });
+      finalList = edited.list;
+      editorTheme = edited.entry.status === 'ok' ? edited.entry.theme || '' : '';
+    }
     const chosen = await this.hydrateChosen(
-      spread.list,
+      finalList,
       PLAYLIST_SIZE,
       accessToken,
       blocked,
@@ -414,6 +425,7 @@ class SpotifyHelper {
       count: chosen.length,
       fresh: Math.min(fresh.length, PLAYLIST_SIZE),
       repeatsSkipped: seen.size,
+      ...(editorTheme ? { theme: editorTheme } : {}),
     };
 
     return chosen.map((t) => t.uri);

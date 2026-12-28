@@ -91,6 +91,31 @@ async function generate(prompt, temperature = 0.4) {
   return body;
 }
 
+/**
+ * One chat turn: `contents` is [{role: 'user'|'model', parts: [{text}]}], the
+ * system text goes in systemInstruction. Plain text answer. Throws on HTTP errors.
+ */
+async function chat(system, contents, temperature = 0.6) {
+  const model = settings.get('GEMINI_MODEL') || DEFAULT_MODEL;
+  const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.get('GEMINI_API_KEY') },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents,
+      generationConfig: { temperature },
+    }),
+    timeout: 45000,
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = (body && body.error && body.error.message) || `HTTP ${res.status}`;
+    logger.warn({ event: 'gemini_failed', status: res.status }, 'Gemini request failed');
+    throw new Error(`Gemini: ${msg}`);
+  }
+  return body;
+}
+
 /** Pure: the text of the first candidate, code fences removed. */
 function responseText(body) {
   const text =
@@ -120,4 +145,4 @@ async function explainTracks(user, tracks) {
   return value;
 }
 
-module.exports = { configured, generate, responseText, line, explainTracks, parseResponse, buildPrompt, tasteSummary, DEFAULT_MODEL };
+module.exports = { configured, generate, chat, responseText, line, explainTracks, parseResponse, buildPrompt, tasteSummary, DEFAULT_MODEL };

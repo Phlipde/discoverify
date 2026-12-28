@@ -3,6 +3,24 @@ import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import { Button, Card, Help, Tag } from '../components/ui';
 import RequestExplorer from './RequestExplorer';
+import { AiHistory } from './AiEditor';
+
+// Last 10 days of AI editor runs (what went in, what was kept, removed and why, errors).
+function AiHistoryCard({ me, onError }) {
+  const [ai, setAi] = useState(null);
+  useEffect(() => {
+    DiscoverDailyHelper.aiEditor(me.userId, me.refreshToken)
+      .then((r) => setAi(r.ai))
+      .catch((e) => onError(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
+  if (!ai || !ai.configured) return null;
+  return (
+    <Card title="AI editor history">
+      <AiHistory history={ai.history} />
+    </Card>
+  );
+}
 
 const COLOR = { ok: 'green', warn: 'amber', fail: 'red', skipped: undefined };
 
@@ -85,6 +103,7 @@ export default function DebugPanel({ me, onError }) {
         </tbody>
       </table>
     </Card>
+    <AiHistoryCard me={me} onError={onError} />
     <RequestExplorer me={me} onError={onError} />
     </>
   );
