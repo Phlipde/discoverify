@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import ServerSettings from './ServerSettings';
 import DebugPanel from './DebugPanel';
@@ -109,6 +110,7 @@ export default function DiscoverDailyAdmin() {
       error={error}
       actions={(
         <div className="dd-btn-row">
+          <Link className="dd-btn secondary" to="/preview">Preview today&apos;s songs</Link>
           <Button disabled={!!busy} onClick={reload}>Refresh</Button>
           <Button variant="primary" disabled={!!busy} onClick={updateAll}>
             {busy === 'all' ? 'Starting…' : 'Update all users now'}

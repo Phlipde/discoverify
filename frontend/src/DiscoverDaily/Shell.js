@@ -9,7 +9,6 @@ import './discoverDaily.scss';
 const LINKS = [
   { to: '/', label: 'Home', exact: true },
   { to: '/filters', label: 'Filters & Playlist' },
-  { to: '/preview', label: 'Preview' },
   { to: '/options', label: 'Sound' },
   { to: '/stats', label: 'Stats' },
   { to: '/moods', label: 'Moods' },
@@ -17,12 +16,11 @@ const LINKS = [
 ];
 
 // Phone tab bar: the four most used pages, the rest behind "More".
-const TABS = ['/', '/preview', '/filters', '/stats'];
+const TABS = ['/', '/filters', '/stats'];
 const SHORT = { '/filters': 'Filters' };
 
 const ICONS = {
   '/': 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
-  '/preview': 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zm10 3.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   '/filters': 'M3 5h18l-7 8.5V20l-4-2v-4.5z',
   '/stats': 'M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z',
   more: 'M5 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
@@ -104,10 +102,9 @@ function Toast({ message }) {
 export default function Shell({
   title, lead, width = 960, loading, error, message, children, actions,
 }) {
-  // Preview is an admin tool: it runs a whole update and costs many Spotify requests.
-  const links = isAdminSession()
-    ? [...LINKS, { to: '/admin', label: 'Admin' }]
-    : LINKS.filter((l) => l.to !== '/preview');
+  // Preview is an admin tool (a whole update, many Spotify requests): it is not in the
+  // navigation, only linked from the Admin page.
+  const links = isAdminSession() ? [...LINKS, { to: '/admin', label: 'Admin' }] : LINKS;
   return (
     <SongCardProvider>
     <div className="dd-shell">
