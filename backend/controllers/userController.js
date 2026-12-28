@@ -305,7 +305,6 @@ class UserController {
     // keep the newest 1000
     const entries = Object.entries(ratings).sort((a, b) => b[1].at - a[1].at).slice(0, 1000);
     user.ratings = Object.fromEntries(entries);
-<<<<<<< HEAD
     // a thumb is the strongest verdict on a daily-mix source
     if (r !== 0) {
       try {
@@ -314,14 +313,12 @@ class UserController {
         logger.warn({ event: 'mixstats_failed', err: e.message }, 'Could not record the verdict for the mix statistics');
       }
     }
-=======
   }
 
   /** Thumbs up (1), down (-1) or removed (0) for a track. */
   static async rateTrack(userId, track, rating) {
     const user = await this.getUser(userId);
     UserController.applyRatingTo(user, track, rating);
->>>>>>> origin/master
     await user.save();
     return UserController.filterState(user);
   }
