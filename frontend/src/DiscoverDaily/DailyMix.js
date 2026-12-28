@@ -8,7 +8,8 @@ const DEFAULT = {
   enabled: false,
   playlists: [],
   savedShare: 25,
-  sources: { saved: true, recent: true, top: true, revisit: true },
+  useHistory: true,
+  sources: { saved: true, recent: true, top: true, revisit: true, history: true, rediscover: true },
 };
 const PRESELECT = /discover weekly arch/i;
 const MAX = 3;
@@ -18,6 +19,8 @@ const SOURCES = [
   ['recent', 'Based on what you played lately', 'New songs similar to your last played songs, with different seeds every day.'],
   ['top', 'Based on your top songs', 'New songs similar to a daily rotating pick from your top songs of all time ranges.'],
   ['revisit', 'Based on your saved songs', 'New songs similar to songs from your saved playlists.'],
+  ['history', 'Based on your listening history', 'New songs similar to what you played most over the years. Needs your Spotify data download (Data page); without it this source stays empty.'],
+  ['rediscover', 'Forgotten favourites', 'A few songs you played often but not for a year or more. Needs your Spotify data download.'],
 ];
 
 /** Daily mix card for the Filters page: sources, saved playlists, share. */
@@ -71,6 +74,13 @@ export default function DailyMix({ features, playlists, setFeature, busy }) {
               desc={desc}
             />
           ))}
+          <Check
+            checked={mix.useHistory !== false}
+            disabled={busy}
+            onChange={(v) => save({ useHistory: v })}
+            title="Leave out artists you mostly skip"
+            desc="Artists your data download shows you skip almost every time (at least 5 plays, 70% skipped) stay out of the playlist. They show up in Skipped with the reason."
+          />
           {sources.saved || sources.revisit ? (
             <>
               <div className="dd-field-label" style={{ marginTop: 'var(--dd-s4)' }}>Saved playlists (up to {MAX})</div>
