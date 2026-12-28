@@ -14,7 +14,9 @@ const crypto = require('node:crypto');
 const { limitedFetch: fetch, withFeature } = require('./spotifyLimiter');
 const logger = require('./logger');
 const history = require('./historyStore');
+const mixStats = require('./mixStats');
 const { distance } = require('./seedCluster');
+const alerts = require('./alerts');
 const { getFeatures: realGetFeatures } = require('./audioFeatures');
 
 const SLOTS = 30; // playlist size
@@ -46,6 +48,7 @@ function sanitize(input) {
     enabled: !!(input && input.enabled),
     playlists: ids.slice(0, MAX_PLAYLISTS),
     savedShare: clampShare(input && input.savedShare),
+    weighting: !(input && input.weighting === false),
     sources: Object.fromEntries(
       SOURCE_KEYS.map((k) => [k, !(input && input.sources && input.sources[k] === false)])
     ),
@@ -77,8 +80,11 @@ function shuffle(list, rng) {
   return a;
 }
 
-/** Slots per source: saved gets its share, the rest is split by REC_WEIGHTS. */
-function allocate(available, savedShare, slots = SLOTS) {
+/**
+ * Slots per source: saved gets its share, the rest is split by REC_WEIGHTS,
+ * optionally scaled by how well each source worked (mixStats.factors).
+ */
+function allocate(available, savedShare, slots = SLOTS, factors = {}) {
   const out = {};
   const hasSaved = available.includes('saved');
   const recs = available.filter((s) => s !== 'saved');
@@ -87,10 +93,10 @@ function allocate(available, savedShare, slots = SLOTS) {
     out.saved = recs.length ? Math.round((slots * savedShare) / 100) : slots;
     left -= out.saved;
   }
-  const total = recs.reduce((n, s) => n + REC_WEIGHTS[s], 0);
+  const share = recs.length ? mixStats.shares(Object.fromEntries(recs.map((s) => [s, REC_WEIGHTS[s]])), factors) : {};
   let given = 0;
   recs.forEach((s, i) => {
-    out[s] = i === recs.length - 1 ? left - given : Math.round((left * REC_WEIGHTS[s]) / total);
+    out[s] = i === recs.length - 1 ? left - given : Math.round(left * share[s]);
     given += out[s];
   });
   Object.keys(out).forEach((k) => { out[k] = Math.ceil(Math.max(0, out[k]) * BUFFER); });
@@ -226,17 +232,22 @@ function distinctArtists(list, rng, n) {
  */
 async function dayCorner(pools, rng, getFeatures = realGetFeatures) {
   const known = [];
+  let totalMisses = 0;
   for (const [src, list] of Object.entries(pools)) {
     let misses = 0;
     const picked = shuffle(list, rng).slice(0, PROBE[src] || 10);
     for (const t of picked) {
       const f = await getFeatures(t.id);
       if (f) known.push({ id: t.id, src, f });
-      else misses += 1;
-      if (misses >= 4 && !known.length) return null; // ReccoBeats down
+      else { misses += 1; totalMisses += 1; }
+      if (misses >= 4 && !known.length) { alerts.featuresMissing('mix'); return null; } // ReccoBeats down
     }
   }
-  if (known.length < 5) return null;
+  if (known.length < 5) {
+    if (totalMisses > 0) alerts.featuresMissing('mix');
+    return null;
+  }
+  alerts.featuresOk('mix');
   const anchor = known[Math.floor(rng() * known.length)];
   const ranked = known
     .filter((k) => k !== anchor)
@@ -327,14 +338,22 @@ async function buildImpl(user, options, accessToken, deps, extra = {}) {
 
     const available = Object.keys(lists).filter((k) => lists[k].length);
     if (!available.length) return empty;
-    const counts = allocate(available, cfg.savedShare, extra.slots || SLOTS);
+    let factors = {};
+    if (cfg.weighting && user.userId) {
+      try {
+        factors = mixStats.factors(mixStats.stats(user.userId, now), available.filter((k) => k !== 'saved'));
+      } catch (e) {
+        logger.warn({ event: 'mixstats_failed', err: e.message }, 'Could not read mix statistics');
+      }
+    }
+    const counts = allocate(available, cfg.savedShare, extra.slots || SLOTS, factors);
     const merged = interleave(Object.fromEntries(available.map((k) => [k, lists[k].map((e) => ({ ...e, src: k }))])), counts);
     const source = new Map(merged.map((e) => [e.id, e.src]));
     logger.info(
       { event: 'dailymix_built', counts: Object.fromEntries(available.map((k) => [k, lists[k].length])), total: merged.length },
       `Daily mix: ${merged.length} candidates from ${available.join(', ')}`
     );
-    return { ids: merged.map((e) => e.id), source, counts };
+    return { ids: merged.map((e) => e.id), source, counts, factors };
   } catch (e) {
     logger.warn({ event: 'dailymix_failed', err: e.message }, 'Daily mix failed, continuing without it');
     return empty;

@@ -377,6 +377,7 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
       extra.user, options, accessToken, { fromReccoBeatsVoted, primeTrack }, { negativeSeeds: extra.negativeSeeds }
     );
     if (extra.explain) mix.ids.forEach((id) => extra.explain.set(id, { source: `mix-${mix.source.get(id)}` }));
+    if (extra.mixSources) mix.source.forEach((src, id) => extra.mixSources.set(id, src));
     source.mix = mix.ids.length;
     ids = mix.ids.concat(ids);
   }

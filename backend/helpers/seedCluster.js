@@ -8,6 +8,7 @@
 // from Spotify. Without features this does nothing and the caller keeps its
 // random seeds.
 const { getFeatures: realGetFeatures } = require('./audioFeatures');
+const alerts = require('./alerts');
 
 const DIMS = [
   ['energy', 1],
@@ -54,7 +55,11 @@ async function pickCluster(pool, want = 5, opts = {}) {
     else misses += 1;
     if (!known.length && misses >= 4) break; // ReccoBeats down: don't wait for all of them
   }
-  if (known.length < want) return [];
+  if (known.length < want) {
+    if (misses > 0) alerts.featuresMissing('seeds'); // random seeds today
+    return [];
+  }
+  alerts.featuresOk('seeds');
   const anchor = known[Math.floor(rng() * known.length)];
   const ranked = known
     .filter((k) => k !== anchor)

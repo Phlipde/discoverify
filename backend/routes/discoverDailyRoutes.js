@@ -780,6 +780,16 @@ router.post(
 );
 
 router.post(
+  '/syncFeedback',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    await SpotifyHelper.syncFeedback(user, body.accessToken);
+    await user.save();
+    return UserController.filterState(user);
+  })
+);
+
+router.post(
   '/moreLikeThis',
   filterRoute(async (userId, body) => {
     if (typeof body.trackId !== 'string' || !body.trackId) throw new Error('trackId missing');

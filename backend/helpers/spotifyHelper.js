@@ -12,12 +12,14 @@ const { radarTrackIds } = require('./releaseRadar');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 const history = require('./historyStore');
+const mixStats = require('./mixStats');
 const { diversify, mixSeeds } = require('./diversity');
 const { pickCluster } = require('./seedCluster');
 const skipLog = require('./skipLog');
 const taste = require('./taste');
-const { notify } = require('./notifier');
+const alerts = require('./alerts');
 const archive = require('./archive');
+const feedbackPlaylists = require('./feedbackPlaylists');
 const { profilesOf, MAIN_PROFILE } = require('./profiles');
 
 const CLIENT_ID = process.env.SPOTIFY_API_CLIENT_ID;
@@ -305,6 +307,7 @@ class SpotifyHelper {
       ? taste.pickRandom((user.taste && user.taste.skipped) || [], 5)
       : [];
     const { explain } = opts;
+    const mixSources = new Map();
     // lazy: candidates are light objects from ReccoBeats; only the songs that
     // end up in the playlist are loaded in full from Spotify (see below)
     const candidates = await getCandidates(options, seeds, accessToken, {
@@ -314,6 +317,7 @@ class SpotifyHelper {
       user,
       lazy: true,
       dailyMix: profileKey === MAIN_PROFILE,
+      mixSources,
     });
 
     const filtered = await filterTracks(user, candidates, accessToken);
@@ -399,6 +403,11 @@ class SpotifyHelper {
     chosen.forEach((t) => taken.add(t.id));
     if (!dryRun) {
       history.record(user.userId, profileKey, chosen);
+      try {
+        mixStats.record(user.userId, chosen, mixSources);
+      } catch (e) {
+        logger.warn({ event: 'mixstats_failed', err: e.message }, 'Could not record mix sources');
+      }
       skipLog.record(user.userId, profileKey, blocked);
     }
 
@@ -896,6 +905,11 @@ class SpotifyHelper {
     };
   }
 
+  /** Reads the "Mehr davon" / "Nie wieder" playlists and learns from them. */
+  static async syncFeedback(user, accessToken) {
+    return feedbackPlaylists.sync(user, accessToken, this, UserController);
+  }
+
   static async learnFromLastRun(user, accessToken) {
     if ((user.features || {}).learning === false) return null;
     const byId = new Map();
@@ -903,8 +917,12 @@ class SpotifyHelper {
       (p.target.recentTracks || []).forEach((t) => t && byId.set(t.id, t))
     );
     try {
-      return await taste.learn(user, [...byId.values()], accessToken, (ids, t) =>
-        this.getLiked(ids, t)
+      return await taste.learn(
+        user,
+        [...byId.values()],
+        accessToken,
+        (ids, t) => this.getLiked(ids, t),
+        (outcomes) => mixStats.settle(user.userId, outcomes)
       );
     } catch (e) {
       logger.warn({ event: 'taste_learn_failed', err: e.message }, 'Learning step failed');
@@ -937,6 +955,15 @@ class SpotifyHelper {
           user.displayName = (me && (me.display_name || me.id)) || undefined;
         } catch (e) {
           // only cosmetic
+        }
+      }
+      if ((user.features || {}).feedbackPlaylists === true) {
+        try {
+          await this.syncFeedback(user, accessToken);
+        } catch (e) {
+          if (e.deleteUser) throw e;
+          logger.warn({ event: 'feedback_sync_failed', err: e.message }, 'Feedback playlists could not be read');
+          problems.push(`Feedback playlists: ${e.message}`);
         }
       }
       await this.learnFromLastRun(user, accessToken);
@@ -995,7 +1022,8 @@ class SpotifyHelper {
           `Playlist update failed — token expired for user: ${userId}`
         );
         const url = process.env.PUBLIC_URL ? ` unter ${process.env.PUBLIC_URL}` : '';
-        await notify(
+        await alerts.raise(
+          `login:${userId}`,
           'Discoverify: Spotify-Login abgelaufen',
           `${who(user, userId)}: Der Spotify-Zugang ist nicht mehr gültig. Bitte melde dich${url} neu an, sonst bleibt deine Playlist stehen.`
         );
@@ -1010,10 +1038,15 @@ class SpotifyHelper {
     }
 
     if (problems.length) {
-      await notify(
+      // once per user, then again after 3 days if it keeps failing
+      await alerts.raise(
+        `update:${userId}`,
         'Discoverify: Problem beim Update',
         `${who(user, userId)}\n${problems.join('\n')}`
       );
+    } else {
+      alerts.clear(`update:${userId}`);
+      alerts.clear(`login:${userId}`);
     }
     return { ok: problems.length === 0, results, problems };
   }
@@ -1025,19 +1058,22 @@ class SpotifyHelper {
     );
 
     const failures = [];
+    let notOk = 0; // users whose update reported problems, retries included
     for (let i = 0; i < users.length; i += 1) {
       try {
         logger.info(
           { event: 'cron_batch_progress', current: i + 1, total: users.length },
           `Processing user ${i + 1}/${users.length}`
         );
-        await this.updatePlaylist(users[i], null);
+        const r = await this.updatePlaylist(users[i], null);
+        if (r && r.ok === false) notOk += 1;
       } catch (e) {
         logger.error(
           { event: 'cron_batch_user_error', err: e.message },
           'Unexpected error processing user in batch'
         );
         failures.push(users[i]);
+        notOk += 1;
       }
     }
 
@@ -1069,6 +1105,7 @@ class SpotifyHelper {
       },
       `Playlist batch complete: ${users.length} users, ${failures.length} failures`
     );
+    return { users: users.length, notOk };
   }
 
   static async updatePlaylistsNoUpdate() {
