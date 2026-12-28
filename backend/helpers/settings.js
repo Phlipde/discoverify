@@ -16,6 +16,7 @@ const DEFS = [
   { key: 'TELEGRAM_BOT_TOKEN', group: 'Alerts', label: 'Telegram bot token', secret: true },
   { key: 'TELEGRAM_CHAT_ID', group: 'Alerts', label: 'Telegram chat ID' },
   { key: 'WEBHOOK_URL', group: 'Alerts', label: 'Webhook URL', secret: true },
+  { key: 'HEARTBEAT_URL', group: 'Alerts', label: 'Heartbeat URL (pinged after each good run, e.g. healthchecks.io)', secret: true },
   { key: 'SMTP_HOST', group: 'Weekly mail', label: 'SMTP host' },
   { key: 'SMTP_PORT', group: 'Weekly mail', label: 'SMTP port', placeholder: '587' },
   { key: 'SMTP_SECURE', group: 'Weekly mail', label: 'SMTP SSL (true/false)', placeholder: 'false' },
