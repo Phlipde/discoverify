@@ -26,7 +26,14 @@ require.cache[require.resolve('node-fetch')] = {
 const mix = require('../helpers/dailyMix');
 
 const seedsSeen = [];
+// features: songs whose id has an even number sit in one corner, odd ones far away
+const feat = (id) => {
+  const n = Number((String(id).match(/(\d+)/) || [0, 0])[1]);
+  const base = n % 2 === 0 ? 0.2 : 0.9;
+  return { energy: base, danceability: base, valence: base, acousticness: base, instrumentalness: 0.1, tempo: base * 200 };
+};
 const deps = {
+  getFeatures: async (id) => feat(id),
   primeTrack: () => {},
   fromReccoBeatsVoted: async (seeds) => {
     seedsSeen.push(seeds);
@@ -85,4 +92,28 @@ test('works with no playlist and no history', async () => {
   const r = await mix.build(user({ playlists: [] }), {}, 'tok', deps, { now: DAY1 });
   assert.ok(r.ids.length > 0);
   assert.ok(!r.source.has('saved'));
+});
+
+test('seeds and saved songs stay in one corner for the day', async () => {
+  seedsSeen.length = 0;
+  const r = await mix.build(user(), {}, 'tok', deps, { now: DAY1 });
+  const parity = (id) => Number(String(id).match(/(\d+)/)[1]) % 2;
+  seedsSeen.forEach((seeds) => {
+    assert.ok(new Set(seeds.map(parity)).size === 1, `mixed corner: ${seeds}`);
+  });
+  const savedIds = [...r.source].filter(([, s]) => s === 'saved').map(([id]) => id);
+  assert.ok(savedIds.length >= 4);
+  assert.strictEqual(new Set(savedIds.map(parity)).size, 1);
+});
+
+test('falls back to random seeds when ReccoBeats has no features', async () => {
+  const r = await mix.build(user(), {}, 'tok', { ...deps, getFeatures: async () => null }, { now: DAY1 });
+  assert.ok(r.ids.length > 0);
+});
+
+test('coherentSeeds off keeps plain rotation', async () => {
+  const u = user(); u.features.coherentSeeds = false;
+  let asked = 0;
+  await mix.build(u, {}, 'tok', { ...deps, getFeatures: async (id) => { asked += 1; return feat(id); } }, { now: DAY1 });
+  assert.strictEqual(asked, 0);
 });

@@ -14,6 +14,8 @@ const crypto = require('node:crypto');
 const { limitedFetch: fetch, withFeature } = require('./spotifyLimiter');
 const logger = require('./logger');
 const history = require('./historyStore');
+const { distance } = require('./seedCluster');
+const { getFeatures: realGetFeatures } = require('./audioFeatures');
 
 const SLOTS = 30; // playlist size
 const BUFFER = 1.4; // candidates per slot, filters drop some
@@ -21,6 +23,9 @@ const SEEDS_PER_SOURCE = 5;
 const RECENT_TTL_MS = 3 * 3600 * 1000;
 const TOP_TTL_MS = 12 * 3600 * 1000;
 const MAX_PLAYLISTS = 3;
+const PROBE = { recent: 10, top: 10, saved: 20 }; // songs per source looked up for the day's corner
+const MAX_DISTANCE = 0.3; // beyond this a song is not in the anchor's corner (features are 0..1)
+const KEEP_SAVED = 10; // saved songs nearest to the day's corner that go into the mix
 
 const SOURCE_KEYS = ['saved', 'recent', 'top', 'revisit'];
 const DEFAULT_SAVED_SHARE = 25;
@@ -211,6 +216,42 @@ function distinctArtists(list, rng, n) {
 }
 
 /**
+ * One corner of the taste for the whole day. A random anchor song is chosen
+ * from a sample of all sources; every source then uses the songs closest to
+ * that anchor as its seeds (and the saved list keeps only its nearest songs),
+ * so the day's mix does not jump between unrelated styles. Same idea as
+ * seedCluster.pickCluster, but across several sources. Features come from
+ * ReccoBeats; null when too few songs have them (callers keep random seeds).
+ * @param {Object<string, {id: string}[]>} pools  source -> songs
+ */
+async function dayCorner(pools, rng, getFeatures = realGetFeatures) {
+  const known = [];
+  for (const [src, list] of Object.entries(pools)) {
+    let misses = 0;
+    const picked = shuffle(list, rng).slice(0, PROBE[src] || 10);
+    for (const t of picked) {
+      const f = await getFeatures(t.id);
+      if (f) known.push({ id: t.id, src, f });
+      else misses += 1;
+      if (misses >= 4 && !known.length) return null; // ReccoBeats down
+    }
+  }
+  if (known.length < 5) return null;
+  const anchor = known[Math.floor(rng() * known.length)];
+  const ranked = known
+    .filter((k) => k !== anchor)
+    .map((k) => ({ ...k, d: distance(anchor.f, k.f) }))
+    .filter((k) => k.d !== null)
+    .sort((a, b) => a.d - b.d);
+  const bySource = {};
+  const close = [{ ...anchor, d: 0 }, ...ranked.filter((k) => k.d <= MAX_DISTANCE)];
+  close.forEach((k) => {
+    (bySource[k.src] = bySource[k.src] || []).push(k.id);
+  });
+  return { anchor: anchor.id, bySource };
+}
+
+/**
  * @param {object} user  needs userId and features.dailyMix
  * @param {object} options  user.playlistOptions (sliders reach ReccoBeats)
  * @param {{fromReccoBeatsVoted: Function, primeTrack: Function}} deps
@@ -243,17 +284,46 @@ async function buildImpl(user, options, accessToken, deps, extra = {}) {
       if (on.saved) lists.saved = shuffle(pool, rng).map((t) => ({ id: t.id }));
     }
 
+    // pools for the day's corner (recent and top songs are needed anyway)
+    const recent = on.recent ? await recentlyPlayed(user, accessToken, now) : [];
+    const top = on.top ? await topTracks(user, accessToken, now) : [];
+    const coherent = (user.features || {}).coherentSeeds !== false;
+    const corner = coherent
+      ? await dayCorner(
+        { recent, top, saved: uniqueSaved.map((t) => ({ id: t.id })) },
+        rngFor(user.userId, now, 'corner'),
+        deps.getFeatures || realGetFeatures
+      )
+      : null;
+    const near = (src, n) => (corner && corner.bySource[src] ? corner.bySource[src].slice(0, n) : []);
+
+    // the saved list stays in the day's corner when features are known
+    if (on.saved && lists.saved) {
+      const old = seen(uniqueSaved.map((t) => t.id));
+      const closeSaved = near('saved', KEEP_SAVED).filter((id) => !old.has(id));
+      if (closeSaved.length >= 4) lists.saved = closeSaved.map((id) => ({ id }));
+    }
+
+    const seedsFor = (src, pool) => {
+      const close = near(src, SEEDS_PER_SOURCE);
+      if (close.length >= 2) return close;
+      if (corner) return []; // nothing of this source fits today's corner: skip it rather than mix styles
+      return distinctArtists(pool, rngFor(user.userId, now, src), SEEDS_PER_SOURCE);
+    };
     const recs = async (name, seedIds) => {
       if (!seedIds.length) return;
       const ids = await deps.fromReccoBeatsVoted(seedIds, options, neg);
       const old = seen(ids);
       lists[name] = ids.filter((id) => !old.has(id) && !seedIds.includes(id)).map((id) => ({ id }));
     };
-    if (on.recent) await recs('recent', distinctArtists(await recentlyPlayed(user, accessToken, now), rngFor(user.userId, now, 'recent'), SEEDS_PER_SOURCE));
-    if (on.top) await recs('top', distinctArtists(await topTracks(user, accessToken, now), rngFor(user.userId, now, 'top'), SEEDS_PER_SOURCE));
-    if (on.revisit) await recs('revisit', uniqueSaved.length
-      ? shuffle(uniqueSaved, rngFor(user.userId, now, 'revisit')).slice(0, SEEDS_PER_SOURCE).map((t) => t.id)
-      : []);
+    if (on.recent) await recs('recent', seedsFor('recent', recent));
+    if (on.top) await recs('top', seedsFor('top', top));
+    if (on.revisit && uniqueSaved.length) {
+      const close = near('saved', SEEDS_PER_SOURCE);
+      await recs('revisit', close.length >= 2
+        ? close
+        : corner ? [] : shuffle(uniqueSaved, rngFor(user.userId, now, 'revisit')).slice(0, SEEDS_PER_SOURCE).map((t) => t.id));
+    }
 
     const available = Object.keys(lists).filter((k) => lists[k].length);
     if (!available.length) return empty;
