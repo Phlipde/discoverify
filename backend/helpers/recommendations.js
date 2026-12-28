@@ -13,6 +13,7 @@ const logger = require('./logger');
 const settings = require('./settings');
 const { fromSimilarSources } = require('./similarSources');
 const { deepCutIds, clampShare } = require('./deepCuts');
+const { balancedOrder } = require('./diversity');
 
 const RECCOBEATS_URL = 'https://api.reccobeats.com/v1/track/recommendation';
 const LASTFM_URL = 'https://ws.audioscrobbler.com/2.0/';
@@ -100,33 +101,26 @@ async function fromReccoBeatsVoted(seedTrackIds, options, negativeSeeds = []) {
   const combined = await fromReccoBeats(seedTrackIds, options, negativeSeeds);
   if (seedTrackIds.length < 2) return combined;
   const targets = featureTargets(options);
-  const votes = new Map();
-  const bump = (id, rank, weight) => {
-    const v = votes.get(id) || { n: 0, best: 1e9 };
-    v.n += weight;
-    v.best = Math.min(v.best, rank);
-    votes.set(id, v);
-  };
-  combined.forEach((id, i) => bump(id, i, 1));
+  const seedLists = [];
   for (const seed of seedTrackIds) {
     try {
       const one = await getJson(reccoBeatsUrl([seed], targets, 40));
       if (one.ok) {
-        ((one.body && one.body.content) || [])
-          .map((t) => {
-            rememberLight(t);
-            return spotifyIdFromHref(t.href);
-          })
-          .filter(Boolean)
-          .forEach((id, i) => bump(id, i, 1));
+        seedLists.push(
+          ((one.body && one.body.content) || [])
+            .map((t) => {
+              rememberLight(t);
+              return spotifyIdFromHref(t.href);
+            })
+            .filter(Boolean)
+        );
       }
     } catch (err) {
       logger.warn({ event: 'reccobeats_failed', err: err.message }, 'ReccoBeats seed request failed');
     }
   }
-  return [...votes.entries()]
-    .sort((a, b) => b[1].n - a[1].n || a[1].best - b[1].best)
-    .map(([id]) => id);
+  // every seed gets its turn instead of "most lists agree" taking the densest cluster
+  return balancedOrder(seedLists, combined);
 }
 
 /** @returns {Promise<string[]>} Spotify track ids */
@@ -313,10 +307,15 @@ async function loadTracksImpl(ids, accessToken, now = Date.now()) {
  * @returns {Promise<object[]>} full Spotify track objects, best first
  */
 async function getCandidates(options, seeds, accessToken, extra = {}) {
-  const seedTracks = [
-    ...seeds.tracks,
-    ...(await tracksForArtists(seeds.artists, accessToken)),
-  ].slice(0, 5);
+  // alternate track and artist seeds so artist seeds aren't cut off when the
+  // track seeds already fill all five slots
+  const artistTracks = await tracksForArtists(seeds.artists, accessToken);
+  const seedTracks = [];
+  for (let i = 0; seedTracks.length < 5 && (i < seeds.tracks.length || i < artistTracks.length); i += 1) {
+    [seeds.tracks[i], artistTracks[i]].forEach((id) => {
+      if (id && seedTracks.length < 5 && !seedTracks.includes(id)) seedTracks.push(id);
+    });
+  }
 
   let ids = await fromReccoBeatsVoted(seedTracks, options, extra.negativeSeeds || []);
   const source = { reccobeats: ids.length, lastfm: 0 };
