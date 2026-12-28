@@ -188,6 +188,7 @@ class UserController {
         share: clampShare(f.deepCuts && f.deepCuts.share),
       },
       geminiCurator: UserController.sanitizeCurator(f.geminiCurator),
+      dailyMix: require('../helpers/dailyMix').sanitize(f.dailyMix),
     };
   }
 

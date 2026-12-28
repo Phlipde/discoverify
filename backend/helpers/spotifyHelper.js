@@ -311,6 +311,7 @@ class SpotifyHelper {
       noShuffle: opts.noShuffle,
       user,
       lazy: true,
+      dailyMix: profileKey === MAIN_PROFILE,
     });
 
     const filtered = await filterTracks(user, candidates, accessToken);
