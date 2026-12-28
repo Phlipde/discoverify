@@ -17,6 +17,8 @@ const jobs = require('../helpers/jobs');
 const gemini = require('../helpers/gemini');
 const limiter = require('../helpers/spotifyLimiter');
 const usage = require('../helpers/usage');
+const debugChecks = require('../helpers/debug');
+const debugRequests = require('../helpers/debugRequests');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
@@ -32,6 +34,7 @@ const FEATURE_BY_PATH = [
   [/^\/songInfo/, 'songInfo'],
   [/^\/explainTracks/, 'explain'],
   [/^\/stats/, 'stats'],
+  [/^\/admin\/debug/, 'debug'],
 ];
 router.use((req, res, next) => {
   const hit = FEATURE_BY_PATH.find(([re]) => re.test(req.path));
@@ -588,11 +591,16 @@ router.post(
 
 // The dry run takes minutes, longer than proxies wait for a response, so it
 // runs as a background job: POST starts it, GET .../status/:jobId polls it.
+// Admin only: a preview is a whole update plus an optional comparison run,
+// far too many Spotify requests to offer to everyone. It also runs at the slow
+// background pace.
 router.post(
   '/preview',
-  filterRoute(async (userId, body) => {
-    const user = await UserController.getUser(userId);
+  adminRoute(async (body) => {
+    const { userId } = body;
     limiter.assertAvailable();
+    const user = await UserController.getUser(userId);
+    if (!user) throw new Error('User not found');
     usage.consume(userId, 'preview');
     const o = body.overrides;
     const overrides = o
@@ -610,7 +618,9 @@ router.post(
         }
       : null;
     const started = jobs.start(`preview:${userId}`, async (setProgress) => ({
-      preview: await preview(user, userId, body.profileId, body.accessToken, overrides, setProgress),
+      preview: await limiter.runBackground(() =>
+        preview(user, userId, body.profileId, body.accessToken, overrides, setProgress)
+      ),
     }));
     return started;
   })
@@ -642,7 +652,7 @@ function jobStatus(prefix, requireAdmin) {
   };
 }
 
-router.get('/preview/status/:jobId', jobStatus('preview', false));
+router.get('/preview/status/:jobId', jobStatus('preview', true));
 
 // One-off mood playlists, built as a background job like the preview.
 router.get('/mood/list', async function (req, res) {
@@ -859,7 +869,7 @@ function adminRoute(handler) {
       return res.send({ success: true, ...out });
     } catch (err) {
       logger.error({ event: 'admin_route_error', err: err.message }, 'Admin route failed');
-      return res.status(500).send({ success: false, error: err.message });
+      return res.status(err.limitReached ? 429 : 500).send({ success: false, error: err.message });
     }
   };
 }
@@ -935,6 +945,20 @@ router.post(
 router.post(
   '/admin/usage',
   adminRoute(async () => ({ usage: { ...usage.summary(), ban: limiter.status() } }))
+);
+
+// Debug page: list the checks, or run one (each is at most one request per service).
+router.post(
+  '/admin/debug',
+  adminRoute(async (body) => {
+    if (body.action === 'catalog') return { catalog: debugRequests.list() };
+    if (body.action === 'samples') return { samples: await debugRequests.samples(body.userId) };
+    if (body.action === 'request') {
+      return { response: await debugRequests.run(String(body.request), body.values || {}, body) };
+    }
+    if (!body.check) return { checks: debugChecks.list() };
+    return { result: await debugChecks.runCheck(String(body.check), body) };
+  })
 );
 
 router.post(
