@@ -459,6 +459,37 @@ router.post(
   })
 );
 
+// AI editor: history of the last 10 days, today's request counters, the chat
+const aiEditor = require('../helpers/aiEditor');
+const aiChat = require('../helpers/aiChat');
+
+function aiState(user) {
+  const key = user.userId;
+  return {
+    configured: gemini.configured(),
+    history: aiEditor.history(key),
+    chat: aiChat.messages(key),
+    usage: {
+      editor: { used: usage.count(key, 'aiEditor'), limit: usage.limitFor('aiEditor') },
+      chat: { used: usage.count(key, 'aiChat'), limit: usage.limitFor('aiChat') },
+      gemini: require('../helpers/geminiBudget').status(),
+    },
+  };
+}
+
+router.post(
+  '/aiEditor',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    if (body.action === 'ask') {
+      await aiChat.ask(user, user.userId, body.message);
+    } else if (body.action === 'reset') {
+      aiChat.reset(user.userId);
+    }
+    return { ai: aiState(user) };
+  })
+);
+
 router.post(
   '/updateListenbrainz',
   filterRoute((userId, body) =>

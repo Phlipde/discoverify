@@ -6,6 +6,7 @@ import LocaleExtras from './LocaleExtras';
 import DeepCutsSetting from './DeepCutsSetting';
 import GeminiCurator from './GeminiCurator';
 import DailyMix from './DailyMix';
+import AiEditor from './AiEditor';
 import FeedbackPlaylists from './FeedbackPlaylists';
 import SourcingEditor from '../components/SourcingEditor';
 import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
@@ -776,6 +777,8 @@ export default function DiscoverDailyFilters() {
           />
 
           <GeminiCurator state={state} busy={busy} setFeature={setFeature} />
+
+          <AiEditor state={state} user={user} busy={busy} setFeature={setFeature} onError={setError} />
 
           <Card title="Archive">
             <Help>

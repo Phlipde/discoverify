@@ -367,6 +367,7 @@ html, body { background: var(--dd-bg); color: var(--dd-text); }
 
 // ---- Forms ----------------------------------------------------------------
 .dd-input, .dd-select {
+    box-sizing: border-box;
     width: 100%;
     min-height: var(--dd-touch);
     background: var(--dd-surface-2);
@@ -1030,3 +1031,15 @@ html { font-size: 106.25%; }               // 17px
     .dd-songcard-head { flex-direction: column; align-items: flex-start; }
     .dd-bar { grid-template-columns: 128px minmax(0, 1fr) 28px; }
 }
+
+// AI editor: history list and chat
+.dd-ai-h { margin: var(--dd-s4) 0 var(--dd-s2); font-size: 0.95rem; }
+.dd-ai-days { list-style: none; margin: 0; padding: 0; }
+.dd-ai-day { border-top: 1px solid var(--dd-border); padding: var(--dd-s3) 0; }
+.dd-ai-day summary { cursor: pointer; }
+.dd-ai-day ol, .dd-ai-day ul { margin: 0; padding-left: 1.4em; }
+.dd-ai-chat { display: flex; flex-direction: column; gap: var(--dd-s2); margin-bottom: var(--dd-s3); }
+.dd-ai-msg { margin: 0; padding: var(--dd-s2) var(--dd-s3); border-radius: 12px; max-width: 90%; white-space: pre-wrap; }
+.dd-ai-msg.user { align-self: flex-end; background: var(--dd-surface-2); border: 1px solid var(--dd-border-strong); }
+.dd-ai-msg.model { align-self: flex-start; background: var(--dd-surface-2); }
+textarea.dd-input { box-sizing: border-box; max-width: 100%; width: 100%; resize: vertical; padding: var(--dd-s2) var(--dd-s3); }

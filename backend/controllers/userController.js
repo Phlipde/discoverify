@@ -194,6 +194,7 @@ class UserController {
         share: clampShare(f.deepCuts && f.deepCuts.share),
       },
       geminiCurator: UserController.sanitizeCurator(f.geminiCurator),
+      aiEditor: require('../helpers/aiEditor').sanitize(f.aiEditor),
       dailyMix: require('../helpers/dailyMix').sanitize(f.dailyMix),
       feedbackPlaylists: f.feedbackPlaylists === true,
     };

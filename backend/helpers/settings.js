@@ -12,6 +12,7 @@ const DEFS = [
   { key: 'ALLOWED_SPOTIFY_USERS', group: 'Access', label: 'Allowed Spotify users (comma separated, empty = everyone)' },
   { key: 'GEMINI_API_KEY', group: 'AI', label: 'Gemini API key (song explanations)', secret: true },
   { key: 'GEMINI_MODEL', group: 'AI', label: 'Gemini model', placeholder: 'gemini-3.5-flash-lite' },
+  { key: 'GEMINI_DAILY_BUDGET', group: 'AI', label: 'Gemini requests per day for the whole app (see AI Studio quota)', placeholder: '20' },
   { key: 'NTFY_URL', group: 'Alerts', label: 'ntfy URL' },
   { key: 'TELEGRAM_BOT_TOKEN', group: 'Alerts', label: 'Telegram bot token', secret: true },
   { key: 'TELEGRAM_CHAT_ID', group: 'Alerts', label: 'Telegram chat ID' },

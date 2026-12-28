@@ -307,6 +307,11 @@ class DiscoverDailyHelper {
     return DiscoverDailyHelper.authedPost('syncFeedback', userId, refreshToken);
   }
 
+  /** AI editor: state (history, chat, counters); action 'ask' (message) or 'reset'. */
+  static aiEditor(userId, refreshToken, action = null, message = '') {
+    return DiscoverDailyHelper.authedPost('aiEditor', userId, refreshToken, { action, message });
+  }
+
   static moreLikeThis(userId, refreshToken, trackId) {
     return DiscoverDailyHelper.authedPost('moreLikeThis', userId, refreshToken, {
       trackId,

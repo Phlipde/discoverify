@@ -73,6 +73,8 @@ const defaults = () => ({
     deepCuts: { enabled: false, share: 30 },
     // Gemini suggests extra songs (needs the server's GEMINI_API_KEY); count 10-50
     geminiCurator: { enabled: false, count: 30 },
+    // Gemini as last-step editor of the daily list; wishes = free text (max 500 chars)
+    aiEditor: { enabled: false, wishes: '' },
   },
   // thumbs from the app: { trackId: { r: 1|-1, at, name, artists } }
   ratings: {},
