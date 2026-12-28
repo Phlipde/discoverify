@@ -13,6 +13,7 @@ const logger = require('./logger');
 const settings = require('./settings');
 const { fromSimilarSources } = require('./similarSources');
 const { deepCutIds, clampShare } = require('./deepCuts');
+const { balancedOrder } = require('./diversity');
 
 const RECCOBEATS_URL = 'https://api.reccobeats.com/v1/track/recommendation';
 const LASTFM_URL = 'https://ws.audioscrobbler.com/2.0/';
@@ -21,9 +22,11 @@ const MAX_CANDIDATES = 80;
 
 async function getJson(url, headers = {}, attempt = 0) {
   const res = await fetch(url, { headers, timeout: 15000 });
-  if (res.status === 429 && attempt < 3) {
-    const wait = (Number(res.headers.get('retry-after')) || 2) * 1000;
-    await new Promise((r) => setTimeout(r, wait));
+  // Spotify's 429s are handled by the shared limiter. For the other hosts a
+  // short Retry-After is waited out, a long one is not.
+  const retryAfter = Number(res.headers.get('retry-after')) || 2;
+  if (res.status === 429 && attempt < 3 && retryAfter <= 10 && !url.startsWith('https://api.spotify.com/')) {
+    await new Promise((r) => setTimeout(r, retryAfter * 1000));
     return getJson(url, headers, attempt + 1);
   }
   let body = null;
@@ -98,33 +101,26 @@ async function fromReccoBeatsVoted(seedTrackIds, options, negativeSeeds = []) {
   const combined = await fromReccoBeats(seedTrackIds, options, negativeSeeds);
   if (seedTrackIds.length < 2) return combined;
   const targets = featureTargets(options);
-  const votes = new Map();
-  const bump = (id, rank, weight) => {
-    const v = votes.get(id) || { n: 0, best: 1e9 };
-    v.n += weight;
-    v.best = Math.min(v.best, rank);
-    votes.set(id, v);
-  };
-  combined.forEach((id, i) => bump(id, i, 1));
+  const seedLists = [];
   for (const seed of seedTrackIds) {
     try {
       const one = await getJson(reccoBeatsUrl([seed], targets, 40));
       if (one.ok) {
-        ((one.body && one.body.content) || [])
-          .map((t) => {
-            rememberLight(t);
-            return spotifyIdFromHref(t.href);
-          })
-          .filter(Boolean)
-          .forEach((id, i) => bump(id, i, 1));
+        seedLists.push(
+          ((one.body && one.body.content) || [])
+            .map((t) => {
+              rememberLight(t);
+              return spotifyIdFromHref(t.href);
+            })
+            .filter(Boolean)
+        );
       }
     } catch (err) {
       logger.warn({ event: 'reccobeats_failed', err: err.message }, 'ReccoBeats seed request failed');
     }
   }
-  return [...votes.entries()]
-    .sort((a, b) => b[1].n - a[1].n || a[1].best - b[1].best)
-    .map(([id]) => id);
+  // every seed gets its turn instead of "most lists agree" taking the densest cluster
+  return balancedOrder(seedLists, combined);
 }
 
 /** @returns {Promise<string[]>} Spotify track ids */
@@ -173,8 +169,16 @@ async function fromReccoBeats(seedTrackIds, options, negativeSeeds = []) {
 // cover) for the ~30 songs that are actually chosen. Everything else is
 // filtered on these light objects. If an item lacks title or artist links we
 // simply fall back to the Spotify request for that song.
+let lastCandidateStats = null;
 const LIGHT_MAX = 2000;
 const lightTracks = new Map(); // spotify id -> light track
+
+// What rememberLight would make of an item (for the admin debug page).
+function lightTrackOf(item) {
+  rememberLight(item);
+  const id = spotifyIdFromHref(item && item.href);
+  return (id && lightTracks.get(id)) || null;
+}
 
 function rememberLight(item) {
   const id = spotifyIdFromHref(item && item.href);
@@ -279,6 +283,13 @@ const TRACK_TTL_MS = 6 * 3600 * 1000;
 const TRACK_CACHE_MAX = 3000;
 const trackCache = new Map(); // id -> { at, track }
 
+/** Stores a full track object (e.g. from a playlist page) so it needs no lookup. */
+function primeTrack(track, now = Date.now()) {
+  if (!track || !track.id) return;
+  if (trackCache.size >= TRACK_CACHE_MAX) trackCache.delete(trackCache.keys().next().value);
+  trackCache.set(track.id, { at: now, track });
+}
+
 async function loadTracksImpl(ids, accessToken, now = Date.now()) {
   const tracks = [];
   for (const id of ids) {
@@ -304,10 +315,15 @@ async function loadTracksImpl(ids, accessToken, now = Date.now()) {
  * @returns {Promise<object[]>} full Spotify track objects, best first
  */
 async function getCandidates(options, seeds, accessToken, extra = {}) {
-  const seedTracks = [
-    ...seeds.tracks,
-    ...(await tracksForArtists(seeds.artists, accessToken)),
-  ].slice(0, 5);
+  // alternate track and artist seeds so artist seeds aren't cut off when the
+  // track seeds already fill all five slots
+  const artistTracks = await tracksForArtists(seeds.artists, accessToken);
+  const seedTracks = [];
+  for (let i = 0; seedTracks.length < 5 && (i < seeds.tracks.length || i < artistTracks.length); i += 1) {
+    [seeds.tracks[i], artistTracks[i]].forEach((id) => {
+      if (id && seedTracks.length < 5 && !seedTracks.includes(id)) seedTracks.push(id);
+    });
+  }
 
   let ids = await fromReccoBeatsVoted(seedTracks, options, extra.negativeSeeds || []);
   const source = { reccobeats: ids.length, lastfm: 0 };
@@ -354,6 +370,18 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
     ids = deep.concat(ids);
   }
 
+  // daily mix: rotating multi-source blend, in front so the cut keeps it
+  const dm = extra.dailyMix && extra.user && extra.user.features && extra.user.features.dailyMix;
+  if (dm && dm.enabled) {
+    const mix = await require('./dailyMix').build(
+      extra.user, options, accessToken, { fromReccoBeatsVoted, primeTrack }, { negativeSeeds: extra.negativeSeeds }
+    );
+    if (extra.explain) mix.ids.forEach((id) => extra.explain.set(id, { source: `mix-${mix.source.get(id)}` }));
+    if (extra.mixSources) mix.source.forEach((src, id) => extra.mixSources.set(id, src));
+    source.mix = mix.ids.length;
+    ids = mix.ids.concat(ids);
+  }
+
   const seedSet = new Set(seedTracks);
   ids = [...new Set(ids)].filter((id) => !seedSet.has(id));
   // a comparison needs the same order for both runs
@@ -385,6 +413,7 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
     tracks.sort((a, b) => Number(inRange(b)) - Number(inRange(a)));
   }
 
+  lastCandidateStats = { at: Date.now(), ...source, total: tracks.length, light: tracks.filter((t) => t.lite).length, lazy: !!extra.lazy };
   logger.info(
     { event: 'candidates_loaded', ...source, total: tracks.length, light: tracks.filter((t) => t.lite).length },
     `Loaded ${tracks.length} candidate tracks (${tracks.filter((t) => t.lite).length} from ReccoBeats data, no Spotify request)`
@@ -431,8 +460,11 @@ module.exports = {
   getCandidates,
   loadTracks,
   loadTracksLazy,
+  primeTrack,
   hydrateTracks,
   rememberLight,
+  lightTrackOf,
+  lastCandidates: () => lastCandidateStats,
   reccoBeatsUrl,
   tracksForArtists,
   searchTrack,

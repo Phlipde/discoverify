@@ -41,7 +41,7 @@ const fetchStub = (url, opts = {}) => {
   }
   if (url.includes('/v1/albums/newal/tracks')) return respond({ items: [{ id: 'd1' }] });
   if (url.includes('/v1/me/top/artists')) return respond({ items: [{ id: 'A' }] });
-  if (url.includes('/v1/me/top/tracks')) return respond({ items: [{ artists: [{ id: 'B' }] }] });
+  if (url.includes('/v1/me/top/tracks')) return respond({ items: [{ id: 't1', artists: [{ id: 'B' }] }] });
   if (url.includes('/v1/playlists/seedpl/items')) {
     return respond({ items: [{ item: { id: 's1', type: 'track' } }, { item: { id: 'ep', type: 'episode' } }, { track: { id: 's2' } }] });
   }

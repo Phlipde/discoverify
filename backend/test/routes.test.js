@@ -1,6 +1,7 @@
 process.env.DB_PATH = ':memory:';
 process.env.SPOTIFY_API_CLIENT_SECRET = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 process.env.ALLOWED_SPOTIFY_USERS = 'me';
+process.env.ADMIN_USERID = 'boss';
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -231,4 +232,153 @@ test('limit errors answer 429 and /admin/usage is admin only', async () => {
   }
   const noAdmin = await post('/admin/usage', { userId: 'me', accessToken: 'tok-me' });
   assert.strictEqual(noAdmin.status, 403);
+});
+
+test('while Spotify has paused the app, heavy features stop at once with the wait time', async () => {
+  process.env.ADMIN_USERID = 'boss';
+  const limiter = require('../helpers/spotifyLimiter');
+  limiter._reset();
+  await post('/getUser', { userId: 'boss', accessToken: 'tok-boss' }); // token check cached before the ban
+  const nodeFetch = require.cache[require.resolve('node-fetch')].exports;
+  let calls = 0;
+  require.cache[require.resolve('node-fetch')].exports = async () => {
+    calls += 1;
+    return { ok: false, status: 429, headers: { get: () => String(21 * 3600) }, json: async () => ({ error: { status: 429 } }) };
+  };
+  try {
+    await limiter.limitedFetch('https://api.spotify.com/v1/me', {}); // learns the ban
+    assert.ok(limiter.status().limited);
+    const before = calls;
+    const r = await post('/preview', { userId: 'boss', accessToken: 'tok-boss' });
+    assert.strictEqual(r.status, 429);
+    assert.match(r.body.error, /paused this app.*21\.0 hours/);
+    const m = await post('/updateNow', { userId: 'me', accessToken: 'tok-me' });
+    assert.strictEqual(m.status, 429);
+    assert.strictEqual(calls, before, 'no Spotify request during the ban');
+    // the ban is stored, so a restart still knows about it
+    const row = require('../helpers/db').getDb().prepare('SELECT until FROM spotify_ban WHERE id = 1').get();
+    assert.ok(row.until > Date.now() + 20 * 3600 * 1000);
+  } finally {
+    require.cache[require.resolve('node-fetch')].exports = nodeFetch;
+    limiter._reset();
+  }
+});
+
+test('export has everything but secrets, import restores only settings', async () => {
+  const auth = { userId: 'me', accessToken: 'tok-me' };
+  assert.strictEqual((await post('/export', { userId: 'me' })).status, 403);
+  await post('/filters', { ...auth, filters: {} });
+  await post('/blockArtist', { ...auth, artist: { id: 'abc', name: 'Bad Artist' } });
+  const exp = await post('/export', auth);
+  assert.strictEqual(exp.status, 200);
+  const file = exp.body.export;
+  assert.strictEqual(file.format, 'discoverify-export');
+  assert.ok(!JSON.stringify(file).includes('rt-me'), 'refresh token must not be exported');
+  assert.ok(file.settings.filters.blockedArtists.some((a) => a.id === 'abc'));
+  assert.ok(Array.isArray(file.data.trackHistory));
+
+  // wipe the blocklist, then restore it from the file
+  await post('/unblockArtist', { ...auth, artistId: 'abc' });
+  const sent = { format: file.format, version: file.version, settings: file.settings };
+  const imp = await post('/import', { ...auth, data: sent });
+  assert.strictEqual(imp.status, 200);
+  assert.ok(imp.body.applied.includes('filters'));
+  assert.ok(imp.body.filters.blockedArtists.some((a) => a.id === 'abc'));
+});
+
+test('import rejects foreign files and sanitizes junk', async () => {
+  const auth = { userId: 'me', accessToken: 'tok-me' };
+  assert.strictEqual((await post('/import', { ...auth, data: { hello: 1 } })).status, 500);
+  assert.strictEqual((await post('/import', { ...auth, data: { format: 'discoverify-export', version: 99, settings: {} } })).status, 500);
+  const r = await post('/import', {
+    ...auth,
+    data: { format: 'discoverify-export', version: 1, settings: { discovery: 9999, mail: { enabled: true, address: 'nope' }, playlistOptions: { energy: [90, 5], seeds: ['XX'] } } },
+  });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.body.discovery, 100);
+  assert.strictEqual(r.body.mail.enabled, false);
+  assert.deepStrictEqual(r.body.playlistOptions.energy, [5, 90]);
+});
+
+test('import restores taste, ratings and history only when asked', async () => {
+  const auth = { userId: 'me', accessToken: 'tok-me' };
+  const id = 'abcdefghij1234567890';
+  const data = {
+    taste: { artistScores: { [id]: 99, bad: 1 }, likedSeeds: [id], skipped: [], lastLearnedAt: null },
+    ratings: { [id]: { r: 1, at: 5, name: 'Song', artists: [{ id, name: 'A' }] }, x: { r: 7 } },
+    trackHistory: [{ id, profile: 'main', suggestedAt: 1000, name: 'Song', artists: [{ id, name: 'A' }] }, { id: 'no', suggestedAt: 1 }],
+  };
+  const file = { format: 'discoverify-export', version: 1, settings: {}, data };
+  const without = await post('/import', { ...auth, data: file });
+  assert.strictEqual(without.status, 200);
+  assert.strictEqual(without.body.learned, null);
+  const base0 = without.body.historyCount;
+
+  const withIt = await post('/import', { ...auth, data: file, learned: true });
+  assert.strictEqual(withIt.status, 200);
+  assert.deepStrictEqual(withIt.body.learned, { artists: 1, ratings: 1, history: 1 });
+  assert.strictEqual(withIt.body.historyCount, base0 + 1);
+  assert.strictEqual(withIt.body.ratings[id], 1);
+  const again = await post('/import', { ...auth, data: file, learned: true });
+  assert.strictEqual(again.body.learned.history, 0);
+  assert.strictEqual(again.body.historyCount, base0 + 1);
+});
+
+test('Spotify data download: imports both formats, dedupes, derives signals, deletes', async () => {
+  const auth = { userId: 'me', accessToken: 'tok-me' };
+  const day = 86400000;
+  const iso = (ago) => new Date(Date.now() - ago * day).toISOString();
+  const ext = [];
+  // fan of Alpha (recent, completed), Beta played long ago, Gamma always skipped
+  for (let i = 0; i < 6; i += 1) {
+    ext.push({ ts: iso(i + 1), ms_played: 200000, master_metadata_track_name: 'A Song', master_metadata_album_artist_name: 'Alpha', master_metadata_album_album_name: 'LP', spotify_track_uri: 'spotify:track:AAAAAAAAAAAAAAAAAAAAAA', reason_end: 'trackdone', skipped: false });
+    ext.push({ ts: iso(500 + i), ms_played: 200000, master_metadata_track_name: 'Old Song', master_metadata_album_artist_name: 'Beta', spotify_track_uri: 'spotify:track:BBBBBBBBBBBBBBBBBBBBBB', reason_end: 'trackdone', skipped: null });
+    ext.push({ ts: iso(2 + i), ms_played: 3000, master_metadata_track_name: 'Noise', master_metadata_album_artist_name: 'Gamma', spotify_track_uri: 'spotify:track:CCCCCCCCCCCCCCCCCCCCCC', reason_end: 'fwdbtn', skipped: true });
+  }
+  ext.push({ ts: iso(1), ms_played: 1000, master_metadata_track_name: null, episode_name: 'A podcast', spotify_track_uri: null });
+  let r = await post('/spotifyExport/import', { ...auth, file: ext });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.body.kind, 'extended');
+  assert.strictEqual(r.body.added, 18); // the podcast row is ignored
+  // the older package: same plays again (minute precision) must not double
+  const acct = [{ endTime: new Date(Date.parse(ext[0].ts)).toISOString().slice(0, 16).replace('T', ' '), artistName: 'Alpha', trackName: 'A Song', msPlayed: 200000 }];
+  r = await post('/spotifyExport/import', { ...auth, file: acct });
+  assert.strictEqual(r.body.kind, 'streaming');
+  assert.strictEqual(r.body.added, 1); // no spotify uri there, so a different key: harmless overlap
+  r = await post('/spotifyExport/import', { ...auth, file: ext });
+  assert.strictEqual(r.body.added, 0);
+  r = await post('/spotifyExport/import', { ...auth, file: [{ searchTime: iso(1), searchQuery: 'daft punk', searchInteractionURIs: ['spotify:artist:DDDDDDDDDDDDDDDDDDDDDD', 'javascript:alert(1)'] }, { searchTime: iso(2), searchQuery: 'Daft Punk' }] });
+  assert.strictEqual(r.body.kind, 'search');
+  r = await post('/spotifyExport/import', { ...auth, file: { tracks: [{ artist: 'Alpha', album: 'LP', track: 'A Song', uri: 'spotify:track:AAAAAAAAAAAAAAAAAAAAAA' }] } });
+  assert.strictEqual(r.body.kind, 'library');
+  assert.strictEqual((await post('/spotifyExport/import', { ...auth, file: { hello: 1 } })).status, 500);
+  assert.strictEqual((await post('/spotifyExport/import', { userId: 'me', file: ext })).status, 403);
+
+  const { signals } = (await post('/spotifyExport/status', auth)).body;
+  assert.strictEqual(signals.topArtists[0].artist, 'Alpha');
+  assert.ok(!signals.topArtists.some((a) => a.artist === 'Gamma'), 'skipped artist has no positive score');
+  assert.deepStrictEqual(signals.skippedArtists.map((a) => a.artist), ['Gamma']);
+  assert.ok(signals.rediscover.some((x) => x.artist === 'Beta'));
+  assert.ok(!signals.rediscover.some((x) => x.artist === 'Alpha'));
+  assert.strictEqual(signals.searches.length, 1); // same query in another case counts once
+  assert.strictEqual(signals.searches[0].count, 2);
+  assert.deepStrictEqual(signals.searchedIds.artists, ['DDDDDDDDDDDDDDDDDDDDDD']);
+  assert.strictEqual(signals.library.length, 1);
+
+  r = await post('/spotifyExport/delete', auth);
+  assert.strictEqual(r.body.stats.plays, 0);
+  assert.strictEqual(r.body.stats.searches, 0);
+});
+
+test('preview is hidden from everyone but the admin', async () => {
+  process.env.ADMIN_USERID = 'boss';
+  const r = await post('/preview', { userId: 'me', accessToken: 'tok-me' });
+  assert.strictEqual(r.status, 403);
+});
+
+test('a preview runs at the slow background pace', async () => {
+  const limiter = require('../helpers/spotifyLimiter');
+  assert.strictEqual(typeof limiter.runBackground, 'function');
+  const src = require('fs').readFileSync(require.resolve('../routes/discoverDailyRoutes'), 'utf8');
+  assert.match(src, /limiter\.runBackground\(\(\) =>\s+preview\(/);
 });

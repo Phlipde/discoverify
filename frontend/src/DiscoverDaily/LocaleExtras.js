@@ -20,8 +20,35 @@ export default function LocaleExtras({ filters, set, languageOptions }) {
   const country = filters.country || { enabled: false, mode: 'block', codes: [] };
   const setCountry = (patch) => set({ country: { ...country, ...patch } });
 
+  const regions = filters.regions || { indian: 'off', turkish: 'off' };
+  const setRegions = (patch) => set({ regions: { ...regions, ...patch } });
+
   return (
     <>
+      <Card title="Indian and Turkish music">
+        <Help>
+          Works without lyrics lookups: Indian scripts, film-song titles like “(From …)”, a list of
+          well-known artists, label country and genre tags. An artist with one hit loses their
+          other songs too. A best guess: new or unknown artists can slip through, so block those
+          artists by hand.
+        </Help>
+        <div className="dd-grid-2" style={{ marginTop: 'var(--dd-s3)' }}>
+          <Field label="Indian music (Hindi, Punjabi, Tamil, Telugu …)">
+            <select className="dd-select" value={regions.indian} onChange={(e) => setRegions({ indian: e.target.value })}>
+              <option value="off">Off</option>
+              <option value="block">Leave out</option>
+            </select>
+          </Field>
+          <Field label="Turkish music">
+            <select className="dd-select" value={regions.turkish} onChange={(e) => setRegions({ turkish: e.target.value })}>
+              <option value="off">Off</option>
+              <option value="demote">Only if nothing else fits</option>
+              <option value="block">Leave out</option>
+            </select>
+          </Field>
+        </div>
+      </Card>
+
       <Card title="Leave out languages">
         <Help>
           Uses the same best-guess detection as above, and also works on its own: songs in these

@@ -17,9 +17,13 @@ const jobs = require('../helpers/jobs');
 const gemini = require('../helpers/gemini');
 const limiter = require('../helpers/spotifyLimiter');
 const usage = require('../helpers/usage');
+const debugChecks = require('../helpers/debug');
+const debugRequests = require('../helpers/debugRequests');
 const settings = require('../helpers/settings');
 const skipLog = require('../helpers/skipLog');
 const { songInfo } = require('../helpers/songInfo');
+const userExport = require('../helpers/userExport');
+const spotifyExport = require('../helpers/spotifyExport');
 
 const router = express.Router();
 
@@ -32,6 +36,7 @@ const FEATURE_BY_PATH = [
   [/^\/songInfo/, 'songInfo'],
   [/^\/explainTracks/, 'explain'],
   [/^\/stats/, 'stats'],
+  [/^\/admin\/debug/, 'debug'],
 ];
 router.use((req, res, next) => {
   const hit = FEATURE_BY_PATH.find(([re]) => re.test(req.path));
@@ -454,6 +459,37 @@ router.post(
   })
 );
 
+// AI editor: history of the last 10 days, today's request counters, the chat
+const aiEditor = require('../helpers/aiEditor');
+const aiChat = require('../helpers/aiChat');
+
+function aiState(user) {
+  const key = user.userId;
+  return {
+    configured: gemini.configured(),
+    history: aiEditor.history(key),
+    chat: aiChat.messages(key),
+    usage: {
+      editor: { used: usage.count(key, 'aiEditor'), limit: usage.limitFor('aiEditor') },
+      chat: { used: usage.count(key, 'aiChat'), limit: usage.limitFor('aiChat') },
+      gemini: require('../helpers/geminiBudget').status(),
+    },
+  };
+}
+
+router.post(
+  '/aiEditor',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    if (body.action === 'ask') {
+      await aiChat.ask(user, user.userId, body.message);
+    } else if (body.action === 'reset') {
+      aiChat.reset(user.userId);
+    }
+    return { ai: aiState(user) };
+  })
+);
+
 router.post(
   '/updateListenbrainz',
   filterRoute((userId, body) =>
@@ -580,6 +616,7 @@ router.post(
 router.post(
   '/stats',
   filterRoute(async (userId, body) => {
+    limiter.assertAvailable();
     const user = await UserController.getUser(userId);
     return { stats: await buildStats(user, body.accessToken) };
   })
@@ -587,10 +624,16 @@ router.post(
 
 // The dry run takes minutes, longer than proxies wait for a response, so it
 // runs as a background job: POST starts it, GET .../status/:jobId polls it.
+// Admin only: a preview is a whole update plus an optional comparison run,
+// far too many Spotify requests to offer to everyone. It also runs at the slow
+// background pace.
 router.post(
   '/preview',
-  filterRoute(async (userId, body) => {
+  adminRoute(async (body) => {
+    const { userId } = body;
+    limiter.assertAvailable();
     const user = await UserController.getUser(userId);
+    if (!user) throw new Error('User not found');
     usage.consume(userId, 'preview');
     const o = body.overrides;
     const overrides = o
@@ -608,7 +651,9 @@ router.post(
         }
       : null;
     const started = jobs.start(`preview:${userId}`, async (setProgress) => ({
-      preview: await preview(user, userId, body.profileId, body.accessToken, overrides, setProgress),
+      preview: await limiter.runBackground(() =>
+        preview(user, userId, body.profileId, body.accessToken, overrides, setProgress)
+      ),
     }));
     return started;
   })
@@ -640,7 +685,7 @@ function jobStatus(prefix, requireAdmin) {
   };
 }
 
-router.get('/preview/status/:jobId', jobStatus('preview', false));
+router.get('/preview/status/:jobId', jobStatus('preview', true));
 
 // One-off mood playlists, built as a background job like the preview.
 router.get('/mood/list', async function (req, res) {
@@ -655,6 +700,7 @@ router.post(
     if (typeof body.mood !== 'string' || !moods.MOODS[body.mood]) throw new Error('Unknown mood');
     const user = await UserController.getUser(userId);
     if (!(user.features && user.features.moods)) throw new Error('Turn on mood playlists first');
+    limiter.assertAvailable();
     usage.consume(userId, 'mood');
     return jobs.start(`mood:${userId}`, async (setProgress) => ({
       mood: await moods.buildMood(user, userId, body.mood, body.accessToken, setProgress),
@@ -690,6 +736,7 @@ router.post(
   filterRoute(async (userId, body) => {
     const trackId = String(body.trackId || '');
     if (!/^[A-Za-z0-9]{10,30}$/.test(trackId)) throw new Error('Invalid trackId');
+    limiter.assertAvailable();
     usage.consume(userId, 'songInfo');
     return songInfo(await UserController.getUser(userId), trackId, body.accessToken);
   })
@@ -764,6 +811,16 @@ router.post(
 );
 
 router.post(
+  '/syncFeedback',
+  filterRoute(async (userId, body) => {
+    const user = await UserController.getUser(userId);
+    await SpotifyHelper.syncFeedback(user, body.accessToken);
+    await user.save();
+    return UserController.filterState(user);
+  })
+);
+
+router.post(
   '/moreLikeThis',
   filterRoute(async (userId, body) => {
     if (typeof body.trackId !== 'string' || !body.trackId) throw new Error('trackId missing');
@@ -834,10 +891,59 @@ router.post(
     if (Date.now() - last < MIN_MANUAL_GAP_MS) {
       throw new Error('Please wait a minute between manual updates');
     }
+    limiter.assertAvailable();
     usage.consume(userId, 'manualUpdate');
     const result = await runUpdate(user);
     const fresh = await UserController.getUser(userId);
     return { run: result, ...UserController.filterState(fresh) };
+  })
+);
+
+// ---- Export / import of one user's data ----
+
+router.post(
+  '/export',
+  filterRoute(async (userId) => ({
+    export: userExport.buildExport(await UserController.getUser(userId), userId),
+  }))
+);
+
+// Reads the settings part of an export file (see helpers/userExport.js).
+router.post(
+  '/import',
+  filterRoute(async (userId, body) => {
+    const { state, ...summary } = await userExport.applyImport(userId, body.data, { learned: body.learned === true });
+    return { ...summary, ...state };
+  })
+);
+
+// ---- Spotify "download your data" files (see helpers/spotifyExport.js) ----
+
+const exportKey = async (userId) => (await UserController.getUser(userId)).userId;
+
+// one parsed JSON file per request
+router.post(
+  '/spotifyExport/import',
+  filterRoute(async (userId, body) => {
+    const key = await exportKey(userId);
+    const r = spotifyExport.importFile(key, body.file);
+    return { ...r, stats: spotifyExport.stats(key) };
+  })
+);
+
+router.post(
+  '/spotifyExport/status',
+  filterRoute(async (userId) => {
+    const key = await exportKey(userId);
+    return { stats: spotifyExport.stats(key), signals: spotifyExport.getSignals(key, { limit: 12 }) };
+  })
+);
+
+router.post(
+  '/spotifyExport/delete',
+  filterRoute(async (userId) => {
+    spotifyExport.forget(await exportKey(userId));
+    return { stats: spotifyExport.stats(await exportKey(userId)) };
   })
 );
 
@@ -854,7 +960,7 @@ function adminRoute(handler) {
       return res.send({ success: true, ...out });
     } catch (err) {
       logger.error({ event: 'admin_route_error', err: err.message }, 'Admin route failed');
-      return res.status(500).send({ success: false, error: err.message });
+      return res.status(err.limitReached ? 429 : 500).send({ success: false, error: err.message });
     }
   };
 }
@@ -887,6 +993,7 @@ router.post(
   adminRoute(async (body) => {
     const user = await UserController.getUser(String(body.target));
     if (!user) throw new Error('User not found');
+    limiter.assertAvailable();
     usage.consume(body.userId, 'adminUpdate');
     return jobs.start(`admin:${body.userId}`, async (setProgress) => {
       setProgress(`Playlist wird aktualisiert: ${body.target}`);
@@ -928,7 +1035,21 @@ router.post(
 
 router.post(
   '/admin/usage',
-  adminRoute(async () => ({ usage: usage.summary() }))
+  adminRoute(async () => ({ usage: { ...usage.summary(), ban: limiter.status() } }))
+);
+
+// Debug page: list the checks, or run one (each is at most one request per service).
+router.post(
+  '/admin/debug',
+  adminRoute(async (body) => {
+    if (body.action === 'catalog') return { catalog: debugRequests.list() };
+    if (body.action === 'samples') return { samples: await debugRequests.samples(body.userId) };
+    if (body.action === 'request') {
+      return { response: await debugRequests.run(String(body.request), body.values || {}, body) };
+    }
+    if (!body.check) return { checks: debugChecks.list() };
+    return { result: await debugChecks.runCheck(String(body.check), body) };
+  })
 );
 
 router.post(

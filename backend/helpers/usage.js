@@ -15,9 +15,11 @@ const DEFAULT_LIMITS = {
   adminUpdate: 6,
   explain: 30,
   songInfo: 200,
+  aiEditor: 3, // AI editor runs (the daily run uses one; manual updates may use more)
+  aiChat: 8, // questions to the AI editor; counted apart so chatting never uses up the editor's runs
 };
 // App-wide Spotify requests per day; 0 turns the budget off.
-const DEFAULT_SPOTIFY_BUDGET = 6000;
+const DEFAULT_SPOTIFY_BUDGET = 2000;
 
 let ready = false;
 function table() {
@@ -87,6 +89,13 @@ function consume(userId, feature, now) {
   return { used: used + 1, limit };
 }
 
+/** Gives one use back (e.g. when the request itself failed before an answer). */
+function refund(userId, feature, now) {
+  table()
+    .prepare('UPDATE usage_daily SET count = MAX(0, count - 1) WHERE day = ? AND user_id = ? AND feature = ?')
+    .run(today(now), userId, feature);
+}
+
 // Total plus a per-feature line (`spotify_calls:<feature>`).
 function countSpotify(feature = 'other', now) {
   add(APP, SPOTIFY, 1, now);
@@ -129,6 +138,7 @@ function summary(now) {
 
 module.exports = {
   consume,
+  refund,
   count,
   countSpotify,
   spotifyBudgetUsed,

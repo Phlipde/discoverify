@@ -38,6 +38,8 @@ const defaults = () => ({
     // Label country from the ISRC prefix (the label's, not the artist's!).
     // mode 'allow' = only these countries, 'block' = leave these out.
     country: { enabled: false, mode: 'block', codes: [] },
+    // Leave out Indian music / push Turkish music back; see helpers/regions.js
+    regions: { indian: 'off', turkish: 'off' },
     ai: {
       useDeezer: false,
       heuristics: false,
@@ -71,6 +73,8 @@ const defaults = () => ({
     deepCuts: { enabled: false, share: 30 },
     // Gemini suggests extra songs (needs the server's GEMINI_API_KEY); count 10-50
     geminiCurator: { enabled: false, count: 30 },
+    // Gemini as last-step editor of the daily list; wishes = free text (max 500 chars)
+    aiEditor: { enabled: false, wishes: '' },
   },
   // thumbs from the app: { trackId: { r: 1|-1, at, name, artists } }
   ratings: {},
@@ -83,6 +87,8 @@ const defaults = () => ({
   // ListenBrainz: token is stored encrypted (helpers/secretBox) and never sent out
   listenbrainz: { username: '', token: '', useAsSeed: false },
   taste: emptyTaste(),
+  // Spotify feedback playlists: { upId, downId, lastSyncAt, last: {up, down, newUp, newDown}, done: { trackId: 1|-1 } }
+  feedback: { upId: null, downId: null, lastSyncAt: null, last: null, done: {} },
   archive: { playlistId: null, lastArchivedAt: null, lastCount: 0 },
   // [{ id, name, playlistId, playlistOptions, recentTracks, recentlyBlocked, lastRun }]
   extraPlaylists: [],
