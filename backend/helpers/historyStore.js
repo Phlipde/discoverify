@@ -116,4 +116,31 @@ function forget(userKey) {
   db().prepare('DELETE FROM track_history WHERE user_key = ?').run(userKey);
 }
 
-module.exports = { seenBefore, record, since, recent, find, count, forget };
+/** Puts exported rows (see recent()) back. Existing rows win. Returns how many were added. */
+function restore(userKey, rows) {
+  const stmt = db().prepare(
+    `INSERT INTO track_history (user_key, track_id, uri, profile, suggested_at, info)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_key, track_id) DO NOTHING`
+  );
+  let added = 0;
+  for (const r of rows) {
+    if (!r || typeof r.id !== 'string' || !/^[A-Za-z0-9]{10,30}$/.test(r.id)) continue;
+    const at = Number(r.suggestedAt);
+    if (!Number.isFinite(at)) continue;
+    const info = r.name
+      ? JSON.stringify({
+          name: String(r.name).slice(0, 300),
+          artists: (Array.isArray(r.artists) ? r.artists : [])
+            .slice(0, 10)
+            .map((a) => ({ id: String(a && a.id), name: String(a && a.name).slice(0, 200) })),
+          image: typeof r.image === 'string' ? r.image.slice(0, 500) : undefined,
+        })
+      : null;
+    const res = stmt.run(userKey, r.id, `spotify:track:${r.id}`, String(r.profile || 'main').slice(0, 64), at, info);
+    added += Number(res.changes);
+  }
+  return added;
+}
+
+module.exports = { seenBefore, record, since, recent, find, count, forget, restore };

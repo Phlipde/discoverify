@@ -8,8 +8,12 @@ const DEFAULT = {
   enabled: false,
   playlists: [],
   savedShare: 25,
-  sources: { saved: true, recent: true, top: true, revisit: true },
+  weighting: true,
+  useHistory: true,
+  sources: { saved: true, recent: true, top: true, revisit: true, history: true, rediscover: true },
 };
+const LABEL = { saved: 'Saved songs', recent: 'Recently played', top: 'Top songs', revisit: 'Saved playlists as seed' };
+const MIN_SETTLED = 15;
 const PRESELECT = /discover weekly arch/i;
 const MAX = 3;
 
@@ -18,10 +22,12 @@ const SOURCES = [
   ['recent', 'Based on what you played lately', 'New songs similar to your last played songs, with different seeds every day.'],
   ['top', 'Based on your top songs', 'New songs similar to a daily rotating pick from your top songs of all time ranges.'],
   ['revisit', 'Based on your saved songs', 'New songs similar to songs from your saved playlists.'],
+  ['history', 'Based on your listening history', 'New songs similar to what you played most over the years. Needs your Spotify data download (Data page); without it this source stays empty.'],
+  ['rediscover', 'Forgotten favourites', 'A few songs you played often but not for a year or more. Needs your Spotify data download.'],
 ];
 
 /** Daily mix card for the Filters page: sources, saved playlists, share. */
-export default function DailyMix({ features, playlists, setFeature, busy }) {
+export default function DailyMix({ features, playlists, setFeature, busy, mixStats }) {
   const mix = { ...DEFAULT, ...((features && features.dailyMix) || {}) };
   const sources = { ...DEFAULT.sources, ...(mix.sources || {}) };
   const [share, setShare] = useState(mix.savedShare || 25);
@@ -71,6 +77,33 @@ export default function DailyMix({ features, playlists, setFeature, busy }) {
               desc={desc}
             />
           ))}
+          <Check
+            checked={mix.weighting !== false}
+            disabled={busy}
+            onChange={(v) => save({ weighting: v })}
+            title="Take more from sources that work for you"
+            desc="Songs you like, play or thumb up count as hits, songs passed over or thumbed down as misses. Sources with a better hit rate get more slots, none less than 15% of the recommendations. Needs about 15 rated songs per source."
+          />
+          {Object.keys(mixStats || {}).length ? (
+            <div className="dd-muted" style={{ fontSize: 'var(--dd-fs-sm)', margin: 'var(--dd-s3) 0' }}>
+              Last 30 days:{' '}
+              {Object.entries(mixStats).map(([src, st]) => (
+                <span key={src} style={{ marginRight: 12 }}>
+                  {LABEL[src] || src}{' '}
+                  {st.settled >= MIN_SETTLED
+                    ? `${Math.round((100 * st.kept) / st.settled)}% kept`
+                    : `${st.settled}/${MIN_SETTLED} rated`}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <Check
+            checked={mix.useHistory !== false}
+            disabled={busy}
+            onChange={(v) => save({ useHistory: v })}
+            title="Leave out artists you mostly skip"
+            desc="Artists your data download shows you skip almost every time (at least 5 plays, 70% skipped) stay out of the playlist. They show up in Skipped with the reason."
+          />
           {sources.saved || sources.revisit ? (
             <>
               <div className="dd-field-label" style={{ marginTop: 'var(--dd-s4)' }}>Saved playlists (up to {MAX})</div>

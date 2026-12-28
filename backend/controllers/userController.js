@@ -10,6 +10,8 @@ const logger = require('../helpers/logger');
 const crypto = require('crypto');
 const history = require('../helpers/historyStore');
 const skipLog = require('../helpers/skipLog');
+const spotifyExport = require('../helpers/spotifyExport');
+const mixStats = require('../helpers/mixStats');
 const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 const { LANGUAGES } = require('../helpers/language');
@@ -75,6 +77,7 @@ class UserController {
     if (existing) {
       history.forget(existing.userId);
       skipLog.forget(existing.userId);
+      spotifyExport.forget(existing.userId);
     }
 
     const deleteResponse = await UserModel.deleteOne({
@@ -131,6 +134,7 @@ class UserController {
         ...obj.features,
         geminiCurator: UserController.sanitizeCurator(obj.features && obj.features.geminiCurator),
       },
+      feedback: require('../helpers/feedbackPlaylists').publicState(obj.feedback),
       taste: {
         lastLearnedAt: t.lastLearnedAt || null,
         likedArtists: scores.filter((v) => v > 0).length,
@@ -153,6 +157,7 @@ class UserController {
         Object.entries(obj.ratings || {}).map(([id, v]) => [id, v.r])
       ),
       historyCount: history.count(obj.userId),
+      mixStats: mixStats.stats(obj.userId),
       extraPlaylists: (obj.extraPlaylists || []).map((e) => ({
         id: e.id,
         name: e.name,
@@ -191,6 +196,7 @@ class UserController {
       geminiCurator: UserController.sanitizeCurator(f.geminiCurator),
       aiEditor: require('../helpers/aiEditor').sanitize(f.aiEditor),
       dailyMix: require('../helpers/dailyMix').sanitize(f.dailyMix),
+      feedbackPlaylists: f.feedbackPlaylists === true,
     };
   }
 
@@ -285,9 +291,11 @@ class UserController {
     return UserController.filterState(user);
   }
 
-  /** Thumbs up (1), down (-1) or removed (0) for a track. */
-  static async rateTrack(userId, track, rating) {
-    const user = await this.getUser(userId);
+  /**
+   * Applies a thumb to the user object (no save): taste score, ratings list.
+   * Shared by the app's thumbs and the Spotify feedback playlists.
+   */
+  static applyRatingTo(user, track, rating) {
     const r = [1, -1].includes(Number(rating)) ? Number(rating) : 0;
     const ratings = { ...(user.ratings || {}) };
     const prev = ratings[track.id] ? ratings[track.id].r : 0;
@@ -300,6 +308,20 @@ class UserController {
     // keep the newest 1000
     const entries = Object.entries(ratings).sort((a, b) => b[1].at - a[1].at).slice(0, 1000);
     user.ratings = Object.fromEntries(entries);
+    // a thumb is the strongest verdict on a daily-mix source
+    if (r !== 0) {
+      try {
+        mixStats.settle(user.userId, new Map([[track.id, r === 1]]), { override: true });
+      } catch (e) {
+        logger.warn({ event: 'mixstats_failed', err: e.message }, 'Could not record the verdict for the mix statistics');
+      }
+    }
+  }
+
+  /** Thumbs up (1), down (-1) or removed (0) for a track. */
+  static async rateTrack(userId, track, rating) {
+    const user = await this.getUser(userId);
+    UserController.applyRatingTo(user, track, rating);
     await user.save();
     return UserController.filterState(user);
   }

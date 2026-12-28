@@ -117,3 +117,108 @@ test('coherentSeeds off keeps plain rotation', async () => {
   await mix.build(u, {}, 'tok', { ...deps, getFeatures: async (id) => { asked += 1; return feat(id); } }, { now: DAY1 });
   assert.strictEqual(asked, 0);
 });
+
+// ---- weighting by success ----
+const stats = require('../helpers/mixStats');
+
+test('factors: no data or one source with data means no change', () => {
+  assert.deepStrictEqual(stats.factors({}, ['recent', 'top']), { recent: 1, top: 1 });
+  assert.deepStrictEqual(
+    stats.factors({ recent: { settled: 40, kept: 30 } }, ['recent', 'top']),
+    { recent: 1, top: 1 }
+  );
+  // too few settled songs: early ratings must not move anything
+  assert.deepStrictEqual(
+    stats.factors({ recent: { settled: 5, kept: 5 }, top: { settled: 5, kept: 0 } }, ['recent', 'top']),
+    { recent: 1, top: 1 }
+  );
+});
+
+test('factors: better source gets more, clamped', () => {
+  const f = stats.factors(
+    { recent: { settled: 60, kept: 54 }, top: { settled: 60, kept: 6 }, revisit: { settled: 20, kept: 10 } },
+    ['recent', 'top', 'revisit']
+  );
+  assert.ok(f.recent > 1 && f.top < 1);
+  Object.values(f).forEach((v) => assert.ok(v >= 0.5 && v <= 1.5));
+});
+
+test('shares keep a minimum for every source and sum to 1', () => {
+  const sh = stats.shares({ recent: 35, top: 35, revisit: 30 }, { recent: 1.5, top: 0.5, revisit: 0.5 });
+  const sum = Object.values(sh).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sum - 1) < 1e-9);
+  Object.values(sh).forEach((v) => assert.ok(v >= stats.MIN_SHARE - 1e-9, `share ${v}`));
+  assert.ok(sh.recent > sh.top);
+});
+
+test('record, settle and stats round trip; thumbs override', () => {
+  const sources = new Map([['a', 'top'], ['b', 'top'], ['c', 'recent'], ['x', undefined]]);
+  const when = Date.now();
+  const n = stats.record('wu', [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'zzz' }], sources, when);
+  assert.strictEqual(n, 3);
+  stats.settle('wu', new Map([['a', true], ['b', false]]));
+  stats.settle('wu', new Map([['a', false]])); // already settled: ignored
+  let s = stats.stats('wu');
+  assert.deepStrictEqual(s.top, { suggested: 2, settled: 2, kept: 1 });
+  assert.deepStrictEqual(s.recent, { suggested: 1, settled: 0, kept: 0 });
+  stats.settle('wu', new Map([['a', false]]), { override: true });
+  s = stats.stats('wu');
+  assert.strictEqual(s.top.kept, 0);
+});
+
+test('weighting shifts slots towards the source that works, off switch restores', () => {
+  const base = mix.allocate(['recent', 'top', 'revisit'], 25);
+  const weighted = mix.allocate(['recent', 'top', 'revisit'], 25, 30, { recent: 1.5, top: 0.5, revisit: 1 });
+  assert.ok(weighted.recent > base.recent && weighted.top < base.top);
+  assert.strictEqual(mix.sanitize({ enabled: true, weighting: false }).weighting, false);
+  assert.strictEqual(mix.sanitize({ enabled: true }).weighting, true);
+});
+
+// ---- listening history from the Spotify data download ----
+const exportSignals = require('../helpers/exportSignals');
+const sigs = {
+  stats: { plays: 900 },
+  topTracks: Array.from({ length: 12 }, (_, i) => ({ trackId: `h${i * 2}`, name: 'n', artist: 'a' })),
+  rediscover: Array.from({ length: 8 }, (_, i) => ({ trackId: `old${i}`, name: 'o', artist: 'a' })),
+  skippedArtists: [{ artist: 'Skippy Ärtist', plays: 20, skipRate: 0.9 }],
+};
+
+test('history source and rediscover slots appear when an export is imported', async () => {
+  const r = await mix.build(user(), {}, 'tok', { ...deps, getSignals: () => sigs }, { now: DAY1 });
+  const srcs = new Set(r.source.values());
+  assert.ok(srcs.has('history'), [...srcs].join());
+  const old = [...r.source].filter(([, s]) => s === 'rediscover');
+  assert.ok(old.length >= 1 && old.length <= 6);
+});
+
+test('works without an import and when the import breaks', async () => {
+  const none = await mix.build(user(), {}, 'tok', { ...deps, getSignals: () => ({ stats: { plays: 0 } }) }, { now: DAY1 });
+  assert.ok(!new Set(none.source.values()).has('history'));
+  const broken = await mix.build(user(), {}, 'tok', { ...deps, getSignals: () => { throw new Error('db'); } }, { now: DAY1 });
+  assert.ok(broken.ids.length > 0);
+});
+
+test('history can be switched off per source', async () => {
+  const r = await mix.build(user({ sources: { history: false, rediscover: false } }), {}, 'tok', { ...deps, getSignals: () => sigs }, { now: DAY1 });
+  const srcs = new Set(r.source.values());
+  assert.ok(!srcs.has('history') && !srcs.has('rediscover'));
+});
+
+test('allocate keeps rediscover small', () => {
+  const a = mix.allocate(['saved', 'recent', 'top', 'history', 'rediscover'], 25);
+  assert.ok(a.rediscover <= 6);
+  assert.ok(a.history > 0);
+});
+
+test('skipped artists from the history are filtered by name, accents ignored', () => {
+  const tracks = [
+    { id: '1', artists: [{ name: 'Skippy Artist' }] },
+    { id: '2', artists: [{ name: 'Fine' }] },
+  ];
+  const skipped = new Set(['skippy artist']);
+  const r = exportSignals.dropSkipped(tracks, skipped);
+  assert.deepStrictEqual(r.kept.map((t) => t.id), ['2']);
+  assert.strictEqual(r.dropped.length, 1);
+  assert.strictEqual(exportSignals.norm('Skippy Ärtist'), 'skippy artist');
+  assert.deepStrictEqual(exportSignals.dropSkipped(tracks, new Set()).kept.length, 2);
+});
