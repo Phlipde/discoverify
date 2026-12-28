@@ -14,6 +14,7 @@ const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 const { LANGUAGES } = require('../helpers/language');
 const { sanitizeCountry } = require('../helpers/country');
+const { sanitizeRegions } = require('../helpers/regions');
 const { configured: mailConfigured } = require('../helpers/mailer');
 const secretBox = require('../helpers/secretBox');
 const { clampShare } = require('../helpers/deepCuts');
@@ -188,6 +189,7 @@ class UserController {
         share: clampShare(f.deepCuts && f.deepCuts.share),
       },
       geminiCurator: UserController.sanitizeCurator(f.geminiCurator),
+      dailyMix: require('../helpers/dailyMix').sanitize(f.dailyMix),
     };
   }
 
@@ -383,6 +385,7 @@ class UserController {
       blockAudiobookPatterns: f.blockAudiobookPatterns !== false,
       maxDurationMinutes: Math.max(0, Number(f.maxDurationMinutes) || 0),
       country: sanitizeCountry((input && input.country) || {}, current.country || {}),
+      regions: sanitizeRegions((input && input.regions) || {}, current.regions || {}),
       language: UserController.sanitizeLanguage(
         (input && input.language) || {},
         current.language || {}

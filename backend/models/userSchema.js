@@ -38,6 +38,8 @@ const defaults = () => ({
     // Label country from the ISRC prefix (the label's, not the artist's!).
     // mode 'allow' = only these countries, 'block' = leave these out.
     country: { enabled: false, mode: 'block', codes: [] },
+    // Leave out Indian music / push Turkish music back; see helpers/regions.js
+    regions: { indian: 'off', turkish: 'off' },
     ai: {
       useDeezer: false,
       heuristics: false,

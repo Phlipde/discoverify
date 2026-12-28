@@ -5,6 +5,7 @@ import PlaylistPicker from '../components/PlaylistPicker';
 import LocaleExtras from './LocaleExtras';
 import DeepCutsSetting from './DeepCutsSetting';
 import GeminiCurator from './GeminiCurator';
+import DailyMix from './DailyMix';
 import SourcingEditor from '../components/SourcingEditor';
 import { SLIDER_ORDER, RANGE_HINT } from '../helpers/sliderInfo';
 import {
@@ -758,6 +759,8 @@ export default function DiscoverDailyFilters() {
               <Button variant="link" disabled={busy} onClick={resetTaste}>Reset what was learned</Button>
             </div>
           </Card>
+
+          <DailyMix features={features} playlists={playlists} setFeature={setFeature} busy={busy} />
 
           <GeminiCurator state={state} busy={busy} setFeature={setFeature} />
 

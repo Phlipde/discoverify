@@ -283,6 +283,13 @@ const TRACK_TTL_MS = 6 * 3600 * 1000;
 const TRACK_CACHE_MAX = 3000;
 const trackCache = new Map(); // id -> { at, track }
 
+/** Stores a full track object (e.g. from a playlist page) so it needs no lookup. */
+function primeTrack(track, now = Date.now()) {
+  if (!track || !track.id) return;
+  if (trackCache.size >= TRACK_CACHE_MAX) trackCache.delete(trackCache.keys().next().value);
+  trackCache.set(track.id, { at: now, track });
+}
+
 async function loadTracksImpl(ids, accessToken, now = Date.now()) {
   const tracks = [];
   for (const id of ids) {
@@ -363,6 +370,17 @@ async function getCandidates(options, seeds, accessToken, extra = {}) {
     ids = deep.concat(ids);
   }
 
+  // daily mix: rotating multi-source blend, in front so the cut keeps it
+  const dm = extra.dailyMix && extra.user && extra.user.features && extra.user.features.dailyMix;
+  if (dm && dm.enabled) {
+    const mix = await require('./dailyMix').build(
+      extra.user, options, accessToken, { fromReccoBeatsVoted, primeTrack }, { negativeSeeds: extra.negativeSeeds }
+    );
+    if (extra.explain) mix.ids.forEach((id) => extra.explain.set(id, { source: `mix-${mix.source.get(id)}` }));
+    source.mix = mix.ids.length;
+    ids = mix.ids.concat(ids);
+  }
+
   const seedSet = new Set(seedTracks);
   ids = [...new Set(ids)].filter((id) => !seedSet.has(id));
   // a comparison needs the same order for both runs
@@ -441,6 +459,7 @@ module.exports = {
   getCandidates,
   loadTracks,
   loadTracksLazy,
+  primeTrack,
   hydrateTracks,
   rememberLight,
   lightTrackOf,
