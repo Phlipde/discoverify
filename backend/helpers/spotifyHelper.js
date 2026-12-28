@@ -18,6 +18,7 @@ const skipLog = require('./skipLog');
 const taste = require('./taste');
 const alerts = require('./alerts');
 const archive = require('./archive');
+const feedbackPlaylists = require('./feedbackPlaylists');
 const { profilesOf, MAIN_PROFILE } = require('./profiles');
 
 const CLIENT_ID = process.env.SPOTIFY_API_CLIENT_ID;
@@ -896,6 +897,11 @@ class SpotifyHelper {
     };
   }
 
+  /** Reads the "Mehr davon" / "Nie wieder" playlists and learns from them. */
+  static async syncFeedback(user, accessToken) {
+    return feedbackPlaylists.sync(user, accessToken, this, UserController);
+  }
+
   static async learnFromLastRun(user, accessToken) {
     if ((user.features || {}).learning === false) return null;
     const byId = new Map();
@@ -937,6 +943,15 @@ class SpotifyHelper {
           user.displayName = (me && (me.display_name || me.id)) || undefined;
         } catch (e) {
           // only cosmetic
+        }
+      }
+      if ((user.features || {}).feedbackPlaylists === true) {
+        try {
+          await this.syncFeedback(user, accessToken);
+        } catch (e) {
+          if (e.deleteUser) throw e;
+          logger.warn({ event: 'feedback_sync_failed', err: e.message }, 'Feedback playlists could not be read');
+          problems.push(`Feedback playlists: ${e.message}`);
         }
       }
       await this.learnFromLastRun(user, accessToken);
