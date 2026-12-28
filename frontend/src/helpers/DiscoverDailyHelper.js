@@ -163,6 +163,37 @@ class DiscoverDailyHelper {
     return DiscoverDailyHelper.authedGet(`skipped?${q}`, userId, refreshToken);
   }
 
+  static async exportData(userId, refreshToken) {
+    return (await DiscoverDailyHelper.authedPost('export', userId, refreshToken)).export;
+  }
+
+  // Settings are always sent. Taste, ratings and history only with learned=true
+  // (they can be large, so they stay out of the request otherwise).
+  static importSettings(userId, refreshToken, file, learned = false) {
+    const data = { format: file.format, version: file.version, settings: file.settings };
+    if (learned && file.data) {
+      data.data = {
+        taste: file.data.taste,
+        ratings: file.data.ratings,
+        trackHistory: file.data.trackHistory,
+      };
+    }
+    return DiscoverDailyHelper.authedPost('import', userId, refreshToken, { data, learned });
+  }
+
+  // Files from Spotify's "download your data", sent one by one (parsed JSON).
+  static importSpotifyFile(userId, refreshToken, file) {
+    return DiscoverDailyHelper.authedPost('spotifyExport/import', userId, refreshToken, { file });
+  }
+
+  static spotifyExportStatus(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('spotifyExport/status', userId, refreshToken);
+  }
+
+  static deleteSpotifyExport(userId, refreshToken) {
+    return DiscoverDailyHelper.authedPost('spotifyExport/delete', userId, refreshToken);
+  }
+
   static getFilters(userId, refreshToken) {
     return DiscoverDailyHelper.authedPost('filters', userId, refreshToken);
   }

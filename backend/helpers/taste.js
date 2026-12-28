@@ -159,4 +159,6 @@ module.exports = {
   applyRating,
   favouriteArtists,
   DROP_BELOW,
+  MIN_SCORE,
+  MAX_SCORE,
 };

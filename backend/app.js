@@ -25,6 +25,10 @@ function onListening() {
 server.listen(port);
 server.on('listening', onListening);
 
+// an import with suggestion history can be a few MB; the other routes keep the default limit
+app.use('/api/discover-daily/import', bodyParser.json({ limit: '20mb' }));
+// one year of extended streaming history is several MB of JSON
+app.use('/api/discover-daily/spotifyExport/import', bodyParser.json({ limit: '80mb' }));
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(bodyParser.json());
 app.use(express.json());
