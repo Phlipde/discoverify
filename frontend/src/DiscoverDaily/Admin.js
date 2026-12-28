@@ -141,12 +141,12 @@ export default function DiscoverDailyAdmin() {
                     {self ? <> <Tag color="green">you</Tag></> : null}
                     <div className="dd-muted">{u.spotifyId || 'id unreadable'}</div>
                   </td>
-                  <td>
+                  <td data-label="Last update">
                     {fmtDate(u.lastUpdated)}
                     {last ? <div className="dd-muted">{last.count} songs, {last.fresh} new</div> : null}
                   </td>
-                  <td>{1 + (u.extraPlaylists || 0)}</td>
-                  <td>{u.historyCount}</td>
+                  <td data-label="Playlists">{1 + (u.extraPlaylists || 0)}</td>
+                  <td data-label="Suggested">{u.historyCount}</td>
                   <td>
                     <div className="dd-btn-row">
                       <Button size="sm" disabled={!!busy || !u.spotifyId} onClick={() => updateOne(u)}>
@@ -205,8 +205,8 @@ export default function DiscoverDailyAdmin() {
                 return (
                   <tr key={f.feature}>
                     <td>{f.feature}</td>
-                    <td>{f.count}</td>
-                    <td>{lim ? `${lim.used} / ${lim.limit || '∞'}` : ''}</td>
+                    <td data-label="Spotify requests today">{f.count}</td>
+                    <td data-label="Uses today / limit">{lim ? `${lim.used} / ${lim.limit || '∞'}` : ''}</td>
                   </tr>
                 );
               })}
