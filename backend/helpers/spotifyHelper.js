@@ -12,6 +12,7 @@ const { radarTrackIds } = require('./releaseRadar');
 const { decryptUserId } = require('./userIdCrypto');
 const logger = require('./logger');
 const history = require('./historyStore');
+const exportSignals = require('./exportSignals');
 const mixStats = require('./mixStats');
 const { diversify, mixSeeds } = require('./diversity');
 const { pickCluster } = require('./seedCluster');
@@ -331,6 +332,17 @@ class SpotifyHelper {
     const disc = await this.applyDiscovery(user, pool, target.discovery, accessToken);
     pool = disc.pool;
     blocked.push(...disc.dropped);
+
+    // artists the imported listening history says you skip almost every time
+    const dmCfg = (features.dailyMix || {});
+    if (profileKey === MAIN_PROFILE && dmCfg.enabled && dmCfg.useHistory !== false) {
+      const hist = exportSignals.forMix(user.userId);
+      if (hist) {
+        const r = exportSignals.dropSkipped(pool, hist.skippedArtists);
+        pool = r.kept;
+        blocked.push(...r.dropped);
+      }
+    }
 
     // thumbs down in the app: never again
     const ratings = user.ratings || {};

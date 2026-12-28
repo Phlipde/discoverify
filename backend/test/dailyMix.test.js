@@ -173,3 +173,52 @@ test('weighting shifts slots towards the source that works, off switch restores'
   assert.strictEqual(mix.sanitize({ enabled: true, weighting: false }).weighting, false);
   assert.strictEqual(mix.sanitize({ enabled: true }).weighting, true);
 });
+
+// ---- listening history from the Spotify data download ----
+const exportSignals = require('../helpers/exportSignals');
+const sigs = {
+  stats: { plays: 900 },
+  topTracks: Array.from({ length: 12 }, (_, i) => ({ trackId: `h${i * 2}`, name: 'n', artist: 'a' })),
+  rediscover: Array.from({ length: 8 }, (_, i) => ({ trackId: `old${i}`, name: 'o', artist: 'a' })),
+  skippedArtists: [{ artist: 'Skippy Ärtist', plays: 20, skipRate: 0.9 }],
+};
+
+test('history source and rediscover slots appear when an export is imported', async () => {
+  const r = await mix.build(user(), {}, 'tok', { ...deps, getSignals: () => sigs }, { now: DAY1 });
+  const srcs = new Set(r.source.values());
+  assert.ok(srcs.has('history'), [...srcs].join());
+  const old = [...r.source].filter(([, s]) => s === 'rediscover');
+  assert.ok(old.length >= 1 && old.length <= 6);
+});
+
+test('works without an import and when the import breaks', async () => {
+  const none = await mix.build(user(), {}, 'tok', { ...deps, getSignals: () => ({ stats: { plays: 0 } }) }, { now: DAY1 });
+  assert.ok(!new Set(none.source.values()).has('history'));
+  const broken = await mix.build(user(), {}, 'tok', { ...deps, getSignals: () => { throw new Error('db'); } }, { now: DAY1 });
+  assert.ok(broken.ids.length > 0);
+});
+
+test('history can be switched off per source', async () => {
+  const r = await mix.build(user({ sources: { history: false, rediscover: false } }), {}, 'tok', { ...deps, getSignals: () => sigs }, { now: DAY1 });
+  const srcs = new Set(r.source.values());
+  assert.ok(!srcs.has('history') && !srcs.has('rediscover'));
+});
+
+test('allocate keeps rediscover small', () => {
+  const a = mix.allocate(['saved', 'recent', 'top', 'history', 'rediscover'], 25);
+  assert.ok(a.rediscover <= 6);
+  assert.ok(a.history > 0);
+});
+
+test('skipped artists from the history are filtered by name, accents ignored', () => {
+  const tracks = [
+    { id: '1', artists: [{ name: 'Skippy Artist' }] },
+    { id: '2', artists: [{ name: 'Fine' }] },
+  ];
+  const skipped = new Set(['skippy artist']);
+  const r = exportSignals.dropSkipped(tracks, skipped);
+  assert.deepStrictEqual(r.kept.map((t) => t.id), ['2']);
+  assert.strictEqual(r.dropped.length, 1);
+  assert.strictEqual(exportSignals.norm('Skippy Ärtist'), 'skippy artist');
+  assert.deepStrictEqual(exportSignals.dropSkipped(tracks, new Set()).kept.length, 2);
+});
