@@ -760,7 +760,7 @@ export default function DiscoverDailyFilters() {
             </div>
           </Card>
 
-          <DailyMix features={features} playlists={playlists} setFeature={setFeature} busy={busy} />
+          <DailyMix features={features} playlists={playlists} setFeature={setFeature} busy={busy} mixStats={state.mixStats} />
 
           <GeminiCurator state={state} busy={busy} setFeature={setFeature} />
 

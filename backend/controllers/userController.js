@@ -10,6 +10,7 @@ const logger = require('../helpers/logger');
 const crypto = require('crypto');
 const history = require('../helpers/historyStore');
 const skipLog = require('../helpers/skipLog');
+const mixStats = require('../helpers/mixStats');
 const { emptyTaste, DROP_BELOW, applyRating } = require('../helpers/taste');
 const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 const { LANGUAGES } = require('../helpers/language');
@@ -153,6 +154,7 @@ class UserController {
         Object.entries(obj.ratings || {}).map(([id, v]) => [id, v.r])
       ),
       historyCount: history.count(obj.userId),
+      mixStats: mixStats.stats(obj.userId),
       extraPlaylists: (obj.extraPlaylists || []).map((e) => ({
         id: e.id,
         name: e.name,
@@ -299,6 +301,8 @@ class UserController {
     // keep the newest 1000
     const entries = Object.entries(ratings).sort((a, b) => b[1].at - a[1].at).slice(0, 1000);
     user.ratings = Object.fromEntries(entries);
+    // a thumb is the strongest verdict on a daily-mix source
+    if (r !== 0) mixStats.settle(user.userId, new Map([[track.id, r === 1]]), { override: true });
     await user.save();
     return UserController.filterState(user);
   }

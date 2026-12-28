@@ -46,17 +46,21 @@ function score(taste, tracks, played, liked) {
   const playedCount = tracks.filter((x) => played.has(x.id)).length;
   const engaged = playedCount >= 3;
   const stats = { played: playedCount, liked: 0, skipped: 0 };
+  const outcomes = new Map(); // track id -> kept, for the daily mix statistics
 
   tracks.forEach((track, i) => {
     let delta = 0;
     if (liked[i]) {
       delta = 2;
+      outcomes.set(track.id, true);
       stats.liked += 1;
       t.likedSeeds = pushUnique(t.likedSeeds, track.id);
     } else if (played.has(track.id)) {
       delta = 1;
+      outcomes.set(track.id, true);
     } else if (engaged) {
       delta = -0.5;
+      outcomes.set(track.id, false);
       stats.skipped += 1;
       t.skipped = pushUnique(t.skipped, track.id);
     }
@@ -66,10 +70,10 @@ function score(taste, tracks, played, liked) {
       }
     }
   });
-  return { taste: t, stats };
+  return { taste: t, stats, outcomes };
 }
 
-async function learn(user, tracks, accessToken, getLiked) {
+async function learn(user, tracks, accessToken, getLiked, onOutcomes) {
   if (!tracks.length) return null;
   const since = user.taste && user.taste.lastLearnedAt
     ? new Date(user.taste.lastLearnedAt).getTime()
@@ -77,7 +81,8 @@ async function learn(user, tracks, accessToken, getLiked) {
   const played = await recentlyPlayed(accessToken, since);
   if (!played) return null;
   const liked = await getLiked(tracks.map((t) => t.id), accessToken);
-  const { taste, stats } = score(user.taste, tracks, played, liked);
+  const { taste, stats, outcomes } = score(user.taste, tracks, played, liked);
+  if (onOutcomes) onOutcomes(outcomes);
   taste.lastLearnedAt = new Date().toISOString();
   user.taste = taste;
   logger.info({ event: 'taste_learned', ...stats }, 'Learned from yesterday\'s playlist');
