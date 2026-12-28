@@ -26,6 +26,7 @@ const userExport = require('../helpers/userExport');
 const spotifyExport = require('../helpers/spotifyExport');
 const ArtistCache = require('../models/artistCacheSchema');
 const { summarizeCache } = require('../helpers/artistGenres');
+const tasteFit = require('../helpers/tasteFit');
 
 const router = express.Router();
 
@@ -434,12 +435,16 @@ function filterRoute(handler) {
 
 router.post(
   '/filters',
-  filterRoute(async (userId) => ({
-    ...UserController.filterState(await UserController.getUser(userId)),
-    isAdmin: isAdminId(userId),
-    geminiConfigured: gemini.configured(),
-    genreStatus: summarizeCache(await ArtistCache.find({})),
-  }))
+  filterRoute(async (userId) => {
+    const u = await UserController.getUser(userId);
+    return {
+      ...UserController.filterState(u),
+      isAdmin: isAdminId(userId),
+      geminiConfigured: gemini.configured(),
+      genreStatus: summarizeCache(await ArtistCache.find({})),
+      tasteProfile: await tasteFit.loadSummary(u.userId),
+    };
+  })
 );
 
 router.post(

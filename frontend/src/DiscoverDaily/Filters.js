@@ -101,6 +101,122 @@ const LANGUAGE_OPTIONS = [
 ];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+const TASTE_DEFAULTS = {
+  enabled: true, strictness: 'normal', surprise: 10, extraCountries: [], removedCountries: [], extraGenres: [], removedGenres: [],
+};
+
+function TasteFitCard({ profile, value, onChange }) {
+  const tf = { ...TASTE_DEFAULTS, ...(value || {}) };
+  const [newCountry, setNewCountry] = useState('');
+  const [newGenre, setNewGenre] = useState('');
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const countries = Object.entries((profile && profile.countries) || {}).filter(([c]) => !tf.removedCountries.includes(c)).slice(0, 12);
+  const genres = Object.entries((profile && profile.tags) || {}).filter(([g]) => !tf.removedGenres.includes(g)).slice(0, 18);
+  const addCountry = () => {
+    const c = newCountry.trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(c) && !tf.extraCountries.includes(c)) onChange({ extraCountries: [...tf.extraCountries, c], removedCountries: tf.removedCountries.filter((x) => x !== c) });
+    setNewCountry('');
+  };
+  const addGenre = () => {
+    const g = newGenre.trim().toLowerCase();
+    if (g && !tf.extraGenres.includes(g)) onChange({ extraGenres: [...tf.extraGenres, g], removedGenres: tf.removedGenres.filter((x) => x !== g) });
+    setNewGenre('');
+  };
+  return (
+    <Card title="Fits your taste">
+      <Help>
+        Recommendations come from audio similarity, so they can land in other
+        languages and scenes. This compares each song’s artist (home country
+        and genre tags from MusicBrainz) with the artists you really listen to
+        and leaves out songs far outside that. Artists without data are never
+        left out.
+      </Help>
+      <Check
+        checked={tf.enabled}
+        onChange={(v) => onChange({ enabled: v })}
+        title="Leave out songs far from my taste"
+        desc="Applies to the daily list, the daily mix and your extra playlists."
+      />
+      {tf.enabled ? (
+        <>
+          <Field label="Strictness" hint="Loose only removes what is clearly foreign to you; strict keeps mostly your usual countries and genres.">
+            <select className="dd-select" value={tf.strictness} onChange={(e) => onChange({ strictness: e.target.value })}>
+              <option value="loose">Loose</option>
+              <option value="normal">Normal</option>
+              <option value="strict">Strict</option>
+            </select>
+          </Field>
+          <Field label={`Surprises: ${tf.surprise}%`} hint="Share of far-out songs that is let through on purpose, so you still discover something new.">
+            <input type="range" min="0" max="50" step="5" value={tf.surprise} onChange={(e) => onChange({ surprise: Number(e.target.value) })} aria-label="Share of surprises" style={{ width: '100%' }} />
+          </Field>
+          {!profile ? (
+            <Notice kind="warn">
+              No profile yet. It is built from your top, saved and recent songs at the next playlist update
+              (or Preview), and nothing is left out until it exists.
+            </Notice>
+          ) : !profile.trusted ? (
+            <Notice kind="warn">
+              Genre data exists for only {profile.known} of {profile.artists} of your artists so far. Nothing is
+              left out until at least 8 are known; MusicBrainz lookups continue with every update.
+            </Notice>
+          ) : (
+            <Notice kind="ok">
+              Detected from {profile.known} of {profile.artists} artists. Click × on anything that is not really yours.
+            </Notice>
+          )}
+          {profile ? (
+            <>
+              <div className="dd-subhead">Your countries</div>
+              <div className="dd-chips">
+                {countries.map(([c, share]) => (
+                  <Chip key={c} onRemove={() => onChange({ removedCountries: [...tf.removedCountries, c], extraCountries: tf.extraCountries.filter((x) => x !== c) })}>
+                    {c} {pct(share)}
+                  </Chip>
+                ))}
+                {tf.extraCountries.map((c) => (
+                  <Chip key={`x${c}`} onRemove={() => onChange({ extraCountries: tf.extraCountries.filter((x) => x !== c) })}>{c} added</Chip>
+                ))}
+              </div>
+              <div className="dd-subhead">Your genres</div>
+              <div className="dd-chips">
+                {genres.map(([g, share]) => (
+                  <Chip key={g} onRemove={() => onChange({ removedGenres: [...tf.removedGenres, g], extraGenres: tf.extraGenres.filter((x) => x !== g) })}>
+                    {g} {pct(share)}
+                  </Chip>
+                ))}
+                {tf.extraGenres.map((g) => (
+                  <Chip key={`x${g}`} onRemove={() => onChange({ extraGenres: tf.extraGenres.filter((x) => x !== g) })}>{g} added</Chip>
+                ))}
+              </div>
+              {tf.removedCountries.length + tf.removedGenres.length > 0 ? (
+                <Help>
+                  Ignored: {[...tf.removedCountries, ...tf.removedGenres].join(', ')}
+                </Help>
+              ) : null}
+              {tf.removedCountries.length + tf.removedGenres.length > 0 ? (
+                <Button onClick={() => onChange({ removedCountries: [], removedGenres: [] })}>Count them again</Button>
+              ) : null}
+            </>
+          ) : null}
+          <div className="dd-inline-field" style={{ marginTop: 12 }}>
+            Also fine: country
+            <input className="dd-input inline" value={newCountry} maxLength={2} placeholder="e.g. SE" aria-label="Country code to add" style={{ width: 110 }}
+              onChange={(e) => setNewCountry(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCountry()} />
+            <Button onClick={addCountry}>Add</Button>
+          </div>
+          <div className="dd-inline-field" style={{ marginTop: 8 }}>
+            Also fine: genre
+            <input className="dd-input inline" value={newGenre} placeholder="e.g. cantopop" aria-label="Genre to add" style={{ width: 160 }}
+              onChange={(e) => setNewGenre(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addGenre()} />
+            <Button onClick={addGenre}>Add</Button>
+          </div>
+          <Help>Songs left out this way are listed under Skipped as “Outside your taste”. Press “Save filters” to apply changes.</Help>
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
 function GenreStatus({ status }) {
   if (!status) return null;
   const { artists, withGenres, noTags, notFound, unchecked } = status;
@@ -127,6 +243,7 @@ export default function DiscoverDailyFilters() {
   const [user, setUser] = useState(null);
   const [state, setState] = useState(null);
   const [genreStatus, setGenreStatus] = useState(null);
+  const [tasteProfile, setTasteProfile] = useState(null);
   const [filters, setFilters] = useState(null);
   const [playlists, setPlaylists] = useState([]);
   const [playlistId, setPlaylistId] = useState(null);
@@ -177,6 +294,7 @@ export default function DiscoverDailyFilters() {
     run(async () => {
       const first = await DiscoverDailyHelper.getFilters(usr.userId, usr.refreshToken);
       setGenreStatus(first.genreStatus || null);
+      setTasteProfile(first.tasteProfile || null);
       apply(first);
       const pl = await DiscoverDailyHelper.getOwnPlaylists(
         usr.userId,
@@ -544,6 +662,7 @@ export default function DiscoverDailyFilters() {
 
       {tab === 'filters' ? (
         <>
+          <TasteFitCard profile={tasteProfile} value={filters.tasteFit} onChange={(patch) => set({ tasteFit: { ...TASTE_DEFAULTS, ...(filters.tasteFit || {}), ...patch } })} />
           <Card title="Genres and audiobooks">
             <Help>
               A song is skipped if one of its artists has a genre tag

@@ -17,6 +17,7 @@ const { MAX_EXTRA, PRESETS } = require('../helpers/profiles');
 const { LANGUAGES } = require('../helpers/language');
 const { sanitizeCountry } = require('../helpers/country');
 const { sanitizeRegions } = require('../helpers/regions');
+const tasteFit = require('../helpers/tasteFit');
 const { configured: mailConfigured } = require('../helpers/mailer');
 const secretBox = require('../helpers/secretBox');
 const { clampShare } = require('../helpers/deepCuts');
@@ -408,6 +409,7 @@ class UserController {
       blockAudiobookPatterns: f.blockAudiobookPatterns !== false,
       maxDurationMinutes: Math.max(0, Number(f.maxDurationMinutes) || 0),
       country: sanitizeCountry((input && input.country) || {}, current.country || {}),
+      tasteFit: tasteFit.sanitize((input && input.tasteFit) || {}, current.tasteFit || {}),
       regions: sanitizeRegions((input && input.regions) || {}, current.regions || {}),
       language: UserController.sanitizeLanguage(
         (input && input.language) || {},

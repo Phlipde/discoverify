@@ -33,6 +33,7 @@ function kindOf(reason) {
   if (/^genre /.test(r)) return 'genre';
   if (/^audiobook/.test(r)) return 'audiobook';
   if (/^longer than/.test(r)) return 'length';
+  if (/^outside your taste/.test(r)) return 'outside_taste';
   if (/often skip/.test(r)) return 'taste';
   if (/already know/.test(r)) return 'known_artist';
   if (/thumbs down/.test(r)) return 'thumbs_down';
