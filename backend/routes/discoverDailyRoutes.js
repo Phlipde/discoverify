@@ -493,6 +493,9 @@ router.post(
       await aiChat.ask(user, user.userId, body.message);
     } else if (body.action === 'reset') {
       aiChat.reset(user.userId);
+    } else if (['apply', 'decline', 'undo'].includes(body.action)) {
+      await aiChat.resolve(user, user.userId, String(body.proposalId || ''), body.action);
+      return { ai: aiState(user), state: UserController.filterState(user) };
     }
     return { ai: aiState(user) };
   })

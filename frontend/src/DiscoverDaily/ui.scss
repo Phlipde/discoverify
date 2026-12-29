@@ -1096,3 +1096,9 @@ textarea.dd-input { box-sizing: border-box; max-width: 100%; width: 100%; resize
 .dd-tabs a.dd-tab.active { color: #000; }
 .dd-tab.active { background: var(--dd-text); border-color: var(--dd-text); color: #000; }
 .dd-group-title { font-size: var(--dd-fs-sm); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dd-muted); margin: var(--dd-s6) 0 var(--dd-s3); font-weight: 700; }
+
+.dd-ai-msg p { margin: 0; white-space: pre-wrap; }
+.dd-ai-prop { margin-top: var(--dd-s3); padding: var(--dd-s3); border: 1px solid var(--dd-border-strong); border-radius: 10px; background: var(--dd-surface); }
+.dd-ai-change { margin: var(--dd-s1) 0; overflow-wrap: anywhere; }
+.dd-ai-old { opacity: 0.6; text-decoration: line-through; }
+.dd-ai-new { font-weight: 600; }

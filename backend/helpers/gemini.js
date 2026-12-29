@@ -97,7 +97,7 @@ async function generate(prompt, temperature = 0.4, kind = 'run') {
  * One chat turn: `contents` is [{role: 'user'|'model', parts: [{text}]}], the
  * system text goes in systemInstruction. Plain text answer. Throws on HTTP errors.
  */
-async function chat(system, contents, temperature = 0.6, kind = 'extra') {
+async function chat(system, contents, temperature = 0.6, kind = 'extra', json = false) {
   budget.spend(kind);
   const model = settings.get('GEMINI_MODEL') || DEFAULT_MODEL;
   const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
@@ -106,7 +106,7 @@ async function chat(system, contents, temperature = 0.6, kind = 'extra') {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents,
-      generationConfig: { temperature },
+      generationConfig: json ? { temperature, responseMimeType: 'application/json' } : { temperature },
     }),
     timeout: 45000,
   });
