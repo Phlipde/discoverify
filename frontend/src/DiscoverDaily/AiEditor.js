@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import {
-  Button, Feature, Field, Help, Tag, fmtDate,
+  Button, Check, Field, Help, Tag, fmtDate,
 } from '../components/ui';
 
 const titleOf = (entry) => new Map((entry.pool || []).map((p) => [p.n, p.title]));
@@ -124,7 +124,7 @@ function Chat({ ai, user, setAi, onError }) {
 }
 
 // AI editor: switch, wishes and a chat with the editor. Its day-by-day history is in the admin debug area.
-export default function AiEditor({ state, user, busy, setFeature, onError }) {
+export function AiEditorBody({ state, user, busy, setFeature, onError }) {
   const cur = (state.features && state.features.aiEditor) || { enabled: false, wishes: '' };
   const [wishes, setWishes] = useState(cur.wishes);
   const [ai, setAi] = useState(null);
@@ -145,14 +145,16 @@ export default function AiEditor({ state, user, busy, setFeature, onError }) {
   const last = ai && ai.history[0] && ai.history[0].status === 'ok' ? ai.history[0] : null;
 
   return (
-    <Feature
-      title="AI editor"
-      desc="After all filters, Gemini picks and orders the 30 songs of the day, drops songs that do not fit and names a theme."
-      on={!!cur.enabled}
-      disabled={busy}
-      onToggle={(v) => setFeature({ aiEditor: { ...cur, enabled: v } })}
-      status={last ? `Last theme: “${last.theme}”` : null}
-    >
+    <>
+      <Check
+        checked={!!cur.enabled}
+        disabled={busy}
+        onChange={(v) => setFeature({ aiEditor: { ...cur, enabled: v } })}
+        title="Editor for the daily list"
+        desc={`After all filters, Gemini picks and orders the 30 songs of the day, drops songs that do not fit and names a theme.${last ? ` Last theme: “${last.theme}”.` : ''}`}
+      />
+      {cur.enabled ? (
+        <>
       <Help>
         Gemini sees the best ~60 candidates (language, genre, mood). One request per daily update; if it fails,
         the normal list is used. What is sent to Google: song titles and artists of the candidates, your wishes,
@@ -171,6 +173,9 @@ export default function AiEditor({ state, user, busy, setFeature, onError }) {
         />
       </Field>
       {ai ? <Chat ai={ai} user={user} setAi={setAi} onError={onError} /> : null}
-    </Feature>
+        </>
+      ) : null}
+    </>
   );
 }
+
