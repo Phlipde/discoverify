@@ -4,8 +4,9 @@
 // normal use; reading every 20 minutes would triple the requests for no gain
 // and Spotify has banned this app for 21 hours before.
 //
-// recently-played has no skip information, so these plays are stored as plays
-// only and never count towards "artists you almost always skip".
+// recently-played has no skip flag, so these plays count as plays only. Skips come
+// through a careful estimate from the gaps between plays
+// (spotifyExport.estimateSkips), and a single estimated skip counts for little.
 const { limitedFetch: fetch } = require('./spotifyLimiter');
 const limiter = require('./spotifyLimiter');
 const spotifyExport = require('./spotifyExport');
@@ -26,6 +27,7 @@ function toPlays(body) {
       name: t.name,
       artist: t.artists && t.artists[0] && t.artists[0].name,
       album: t.album && t.album.name,
+      durationMs: t.duration_ms,
     };
   }).filter(Boolean);
 }
@@ -46,6 +48,7 @@ async function pollUser(userKey, accessToken, { now = Date.now() } = {}) {
     const plays = toPlays(await res.json());
     const { added, newest } = spotifyExport.addPolled(userKey, plays);
     spotifyExport.savePollState(userKey, { afterMs: newest || undefined, added, now });
+    if (added) spotifyExport.updateSkipEstimates(userKey); // no request, only the stored plays
     // 50 new songs since the last read: older ones may have dropped off the list
     const full = plays.length >= 50 && st.afterMs > 0;
     if (full) logger.warn({ event: 'history_sync_full' }, 'History sync got a full page, some plays may be missing');

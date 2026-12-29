@@ -40,7 +40,7 @@ function dropSkipped(tracks, skipped) {
   const dropped = [];
   tracks.forEach((t) => {
     if ((t.artists || []).some((a) => skipped.has(norm(a.name)))) {
-      dropped.push({ track: t, reason: 'artist you mostly skip (Spotify data download)' });
+      dropped.push({ track: t, reason: 'artist you mostly skip (your listening history)' });
     } else kept.push(t);
   });
   return { kept, dropped };

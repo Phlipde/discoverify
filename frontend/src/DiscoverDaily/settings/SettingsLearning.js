@@ -74,8 +74,11 @@ export default function SettingsLearning() {
       >
         <p className="dd-help">
           Works with or without an imported Spotify data download, and fills the gap after the download ends
-          (it is a few days old when it arrives). Spotify’s list has no skip information, so these plays
-          never count towards “artists you mostly skip”. One request per hour.
+          (it is a few days old when it arrives). Spotify’s list has no skip flag. The app estimates skips from
+          the time between two songs: a song that stopped well before its end counts as a skip, a pause counts
+          as nothing. That only sees songs you stopped after about 30 seconds, never the quick ones, and one
+          estimated skip counts for less than one from the data download. Artists you skip nearly every time
+          are left out of future playlists. One request per hour.
         </p>
       </Feature>
 

@@ -104,3 +104,74 @@ test('while Spotify has paused the app, the hourly job makes no request', async 
   assert.deepStrictEqual([r.skipped, calls.length], [true, 0]);
   require('../helpers/spotifyLimiter')._reset();
 });
+
+// ---- skip estimate ----
+const MIN = 60000;
+/** A listening session: songs of the given lengths; run[i] = how long song i really ran (ms). */
+function session(items, endTime = true) {
+  const rows = [];
+  let t = T0;
+  items.forEach((it, i) => {
+    t += it.run;
+    // played_at = end of the play (endTime) or its start
+    rows.push({ ts: endTime ? t : t - it.run, dur: it.dur, run: it.run, i });
+  });
+  return rows;
+}
+let seq = 0;
+// real songs differ in length; that is what lets the two readings be told apart
+const nextDur = () => 150000 + ((seq += 1) * 37000) % 120000;
+const full = (n) => Array.from({ length: n }, () => { const dur = nextDur(); return { dur, run: dur }; });
+
+test('end-time reading: cut-off songs are 1, finished songs 0, a pause is unknown', () => {
+  const items = [...full(20), { dur: 200000, run: 40000 }, ...full(2), { dur: 200000, run: 200000 + 10 * MIN }, ...full(2)];
+  const r = ex.estimateSkips(session(items));
+  assert.strictEqual(r.mode, 'end');
+  assert.strictEqual(r.est[20], 1);
+  assert.strictEqual(r.est[21], 0);
+  assert.strictEqual(r.est[23], null); // long gap = pause, not a skip
+  assert.strictEqual(r.est[0], null); // nothing before it
+});
+
+test('start-time reading is recognised too, and the skip lands on the song that was cut off', () => {
+  const items = [...full(20), { dur: 200000, run: 40000 }, ...full(4)];
+  const r = ex.estimateSkips(session(items, false));
+  assert.strictEqual(r.mode, 'start');
+  assert.strictEqual(r.est[20], 1);
+});
+
+test('without enough matching gaps nothing is estimated', () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ dur: 200000, run: 50000 + (i % 7) * 31000 }));
+  const r = ex.estimateSkips(session(items));
+  assert.strictEqual(r.mode, null);
+  assert.ok(r.est.every((v) => v === null));
+});
+
+test('estimated skips make an artist "mostly skipped" only after many, and weigh half', () => {
+  let uid = 0;
+  const ids = () => `u${(uid += 1)}`.padEnd(22, 'x');
+  let t = T0;
+  const plays = [];
+  const lens = []; // song lengths in play order
+  const add = (artist, name, i, run, dur) => { t += run; plays.push({ playedAt: new Date(t).toISOString(), id: ids(i), name, artist, durationMs: dur }); lens.push(dur); };
+  for (let i = 0; i < 24; i += 1) { const d = nextDur(); add('Filler', `f${i}`, i, d, d); }
+  for (let i = 0; i < 8; i += 1) {
+    add('Cutter', `s${i}`, i + 1, 30000, 200000);
+    const d = nextDur(); add('Filler', `g${i}`, i + 2, d, d);
+  }
+  ex.addPolled('u7', plays);
+  const info = ex.updateSkipEstimates('u7');
+  assert.strictEqual(info.mode, 'end');
+  const sig = ex.getSignals('u7', { now: t + 1000 });
+  assert.ok(!sig.skippedArtists.some((a) => a.artist === 'Cutter')); // 8 x 0.5 = 4 < 5
+  const more = [];
+  for (let i = 0; i < 4; i += 1) {
+    t += 30000; more.push({ playedAt: new Date(t).toISOString(), id: ids(i + 5), name: `m${i}`, artist: 'Cutter', durationMs: 200000 });
+    const d = nextDur(); t += d; more.push({ playedAt: new Date(t).toISOString(), id: ids(i + 6), name: `n${i}`, artist: 'Filler', durationMs: d });
+  }
+  ex.addPolled('u7', more);
+  ex.updateSkipEstimates('u7');
+  const sig2 = ex.getSignals('u7', { now: t + 1000 });
+  assert.ok(sig2.skippedArtists.some((a) => a.artist === 'Cutter'));
+  assert.ok(!sig2.skippedArtists.some((a) => a.artist === 'Filler'));
+});
