@@ -69,7 +69,7 @@ export default function SettingsLearning() {
         disabled={s.busy}
         onToggle={(v) => s.setFeature({ historySync: v })}
         status={state.historySync && state.historySync.lastAt
-          ? `${state.historySync.plays} plays stored. Last read ${fmtDate(state.historySync.lastAt)}${state.historySync.lastError ? ` (${state.historySync.lastError})` : `, ${state.historySync.lastAdded} new`}.`
+          ? `${Number(state.historySync.plays).toLocaleString()} plays stored. Last read ${fmtDate(state.historySync.lastAt)}${state.historySync.lastError ? ` (${state.historySync.lastError})` : `, ${state.historySync.lastAdded} new`}.`
           : 'Not read yet.'}
       >
         <p className="dd-help">
