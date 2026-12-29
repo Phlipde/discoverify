@@ -124,6 +124,18 @@ async function watchdog() {
   }
 }
 new CronJob('0 20 * * * *', watchdog, null, true, 'UTC');
+
+// Hourly: read each user's last 50 played songs into the listening history.
+// One request per user, paced like the daily run, and skipped during a Spotify ban.
+const historySync = require('./helpers/historySync');
+async function syncHistory() {
+  try {
+    await historySync.runAll(await UserController.getAllUsers());
+  } catch (e) {
+    logger.warn({ event: 'history_sync_failed', err: e.message }, 'Hourly history sync failed');
+  }
+}
+new CronJob('0 40 * * * *', syncHistory, null, true, 'UTC');
 setTimeout(watchdog, 2 * 60 * 1000).unref();
 
 logger.info({ event: 'cron_service_started' }, 'Cron service started');

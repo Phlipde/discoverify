@@ -85,6 +85,8 @@ const defaults = () => ({
     geminiCurator: { enabled: false, count: 30 },
     // Gemini as last-step editor of the daily list; wishes = free text (max 500 chars)
     aiEditor: { enabled: false, wishes: '' },
+    // keep the listening history up to date from recently-played (hourly)
+    historySync: true,
   },
   // thumbs from the app: { trackId: { r: 1|-1, at, name, artists } }
   ratings: {},
