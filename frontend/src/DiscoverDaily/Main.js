@@ -23,7 +23,6 @@ class DiscoverDaily extends Component {
       now: null,
     };
 
-    this.unsubscribeUser = this.unsubscribeUser.bind(this);
     this.sendToLogin = this.sendToLogin.bind(this);
   }
 
@@ -204,30 +203,6 @@ class DiscoverDaily extends Component {
     this.setState({ lastUpdated: Math.round(timeDif), timeRange });
   }
 
-  async unsubscribeUser() {
-    this.setState({ submitting: true });
-    try {
-      const { success } = await DiscoverDailyHelper.unsubscribeUser(
-        this.state.user.userId,
-        this.state.user.refreshToken
-      );
-      if (success) {
-        this.setState({ user: null });
-        sessionStorage.setItem('discoverDaily_user', null);
-        sessionStorage.setItem('discoverDaily_spotifyUser', null);
-      }
-    } catch (e) {
-      console.log(e);
-      if (e.deletedUser) {
-        window.location = `${window.location.origin}/login`;
-        sessionStorage.clear();
-      }
-    }
-
-    this.setState({ submitting: false });
-  }
-
-
   // Once signed in, the strips show covers from the user's own recent
   // playlists. Runs in the background; the generic covers stay until then.
   async loadOwnCovers(usr) {
@@ -316,7 +291,7 @@ class DiscoverDaily extends Component {
             <button type="button" className="dd-btn primary sm" disabled={this.state.creating} onClick={() => this.createPlaylistNow()}>
               {this.state.creating ? 'Creating…' : 'Try again'}
             </button>
-            <Link className="dd-btn secondary sm" to="/filters">Pick a playlist</Link>
+            <Link className="dd-btn secondary sm" to="/settings/playlists">Pick a playlist</Link>
           </div>
           {this.state.createError ? <p className="dd-error-text">{this.state.createError}</p> : null}
         </div>
@@ -380,27 +355,12 @@ class DiscoverDaily extends Component {
         <>
           {this.statusCard(ago)}
           <div className="dd-landing-actions">
-            <Link className="dd-btn primary" to="/filters">Settings</Link>
+            <Link className="dd-btn primary" to="/settings/playlists">Settings</Link>
           </div>
           <nav className="dd-linkrow" aria-label="More pages">
-            <Link to="/options">Sound</Link><Link to="/moods">Moods</Link>
+            <Link to="/songs/latest">Songs</Link>
             <Link to="/stats">Stats</Link>
-            <Link to="/skipped">Skipped</Link>
-            <Link to="/data">Data</Link>
             {this.state.isAdmin ? <Link to="/admin">Admin</Link> : null}
-            <button
-              type="button"
-              className="dd-linkrow-danger"
-              onClick={() => {
-                // eslint-disable-next-line no-alert
-                if (window.confirm('Stop the daily playlist? It will no longer be updated.')) {
-                  this.unsubscribeUser();
-                }
-              }}
-              disabled={this.state.submitting}
-            >
-              {this.state.submitting ? 'One moment…' : 'Unsubscribe'}
-            </button>
           </nav>
         </>
       );

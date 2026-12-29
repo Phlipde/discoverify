@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import {
-  Button, Card, Empty, Help, SkeletonTracks, Tag, TrackItem, artistNames, fmtDate,
+  Button, Card, Empty, Help, Notice, SkeletonTracks, Tag, TrackItem, artistNames, fmtDate,
 } from '../components/ui';
-
-import Shell from './Shell';
 
 import './discoverDaily.scss';
 
@@ -23,7 +21,8 @@ const KIND_LABEL = {
   other: 'Other',
 };
 
-export default function DiscoverDailySkipped() {
+// Songs an update left out, and why (Songs → Skipped).
+export default function SkippedList() {
   const [user, setUser] = useState(null);
   const [data, setData] = useState(null);
   const [kind, setKind] = useState('');
@@ -66,7 +65,8 @@ export default function DiscoverDailySkipped() {
   );
 
   return (
-    <Shell title="Skipped" lead="Songs an update left out, and why." error={error}>
+    <>
+      {error ? <Notice kind="err">{error}</Notice> : null}
       <Card>
         <div className="dd-chips" role="group" aria-label="Filter by reason">
           {filter('', 'All', data ? all : undefined)}
@@ -109,6 +109,6 @@ export default function DiscoverDailySkipped() {
           </div>
         ) : null}
       </Card>
-    </Shell>
+    </>
   );
 }

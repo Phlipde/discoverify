@@ -1,9 +1,8 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
-import { Card, Check, Field, Help } from '../components/ui';
+import { Feature, Field, Help } from '../components/ui';
 
-// "Gemini picks" toggle + count for the Smart features tab. Only rendered when
-// the server has a Gemini key (state.geminiConfigured).
+// "Gemini picks": only shown when the server has a Gemini key (state.geminiConfigured).
 export default function GeminiCurator({ state, busy, setFeature }) {
   const cur = (state.features && state.features.geminiCurator) || { enabled: false, count: 30 };
   const [count, setCount] = useState(String(cur.count));
@@ -17,14 +16,13 @@ export default function GeminiCurator({ state, busy, setFeature }) {
   };
 
   return (
-    <Card title="Gemini picks">
-      <Check
-        checked={!!cur.enabled}
-        disabled={busy}
-        onChange={(v) => setFeature({ geminiCurator: { ...cur, enabled: v } })}
-        title="Let Gemini suggest extra songs"
-        desc="Gemini adds songs of its own to the candidates. They go through the same filters and ranking as every other song and show up as “Gemini” on the Preview page."
-      />
+    <Feature
+      title="Gemini picks"
+      desc="Gemini adds songs of its own to the candidates. They go through the same filters and ranking and show up as “Gemini” in the admin preview."
+      on={!!cur.enabled}
+      disabled={busy}
+      onToggle={(v) => setFeature({ geminiCurator: { ...cur, enabled: v } })}
+    >
       <Field label="Songs to ask for (10 to 50)">
         <input
           className="dd-input"
@@ -32,7 +30,7 @@ export default function GeminiCurator({ state, busy, setFeature }) {
           min="10"
           max="50"
           value={count}
-          disabled={busy || !cur.enabled}
+          disabled={busy}
           onChange={(e) => setCount(e.target.value)}
           onBlur={commit}
         />
@@ -43,6 +41,6 @@ export default function GeminiCurator({ state, busy, setFeature }) {
         blocked. No account details or Spotify tokens. Gemini answers once a
         day; the answer is reused by previews and the real update.
       </Help>
-    </Card>
+    </Feature>
   );
 }

@@ -1,36 +1,44 @@
 /* eslint-disable react/prop-types */
 import React, { useState } from 'react';
 import PlaylistPicker from './PlaylistPicker';
-import { Button, Check, Help, RangeField } from './ui';
+import { Check, Help, RangeField } from './ui';
+
+let counter = 0;
 
 // Where the recommendations start from, and how new the artists should be.
 export default function SourcingEditor({ source, discovery, playlists, busy, onSave }) {
+  const [group] = useState(() => { counter += 1; return `seedsource-${counter}`; });
   const [type, setType] = useState((source && source.type) || 'top');
   const [playlistId, setPlaylistId] = useState((source && source.playlistId) || null);
   const [disc, setDisc] = useState(typeof discovery === 'number' ? discovery : 50);
 
-  const changed =
-    type !== ((source && source.type) || 'top') ||
-    (type === 'playlist' && playlistId !== ((source && source.playlistId) || null)) ||
-    disc !== discovery;
-  const valid = type === 'top' || !!playlistId;
+  const commit = (patch) => {
+    const next = {
+      type, playlistId, disc, ...patch,
+    };
+    if (next.type === 'playlist' && !next.playlistId) return; // wait until a playlist is chosen
+    onSave({
+      seedSource: { type: next.type, playlistId: next.type === 'playlist' ? next.playlistId : null },
+      discovery: next.disc,
+    });
+  };
 
   return (
     <div>
       <div className="dd-subhead">Based on</div>
       <Check
         type="radio"
-        name="seedsource"
+        name={group}
         checked={type === 'top'}
-        onChange={() => setType('top')}
+        onChange={() => { setType('top'); commit({ type: 'top' }); }}
         title="Your top tracks and artists"
-        desc="The time ranges are set on the Sound page."
+        desc="The time ranges are the starting points above."
       />
       <Check
         type="radio"
-        name="seedsource"
+        name={group}
         checked={type === 'playlist'}
-        onChange={() => setType('playlist')}
+        onChange={() => { setType('playlist'); commit({ type: 'playlist' }); }}
         title="A playlist of yours"
         desc="5 random songs from it each day."
       />
@@ -39,7 +47,7 @@ export default function SourcingEditor({ source, discovery, playlists, busy, onS
           <PlaylistPicker
             playlists={playlists}
             value={playlistId}
-            onChange={setPlaylistId}
+            onChange={(id) => { setPlaylistId(id); commit({ playlistId: id }); }}
             disabled={busy}
             allowNew={false}
             emptyLabel="Choose the playlist to start from"
@@ -47,24 +55,12 @@ export default function SourcingEditor({ source, discovery, playlists, busy, onS
         </div>
       ) : null}
 
-      <RangeField name="discovery" value={disc} before={discovery} onChange={setDisc} />
+      <RangeField name="discovery" value={disc} onChange={setDisc} onCommit={(v) => commit({ disc: v })} />
       <Help>
         0 to 33: artists you know first. 34 to 66: no preference. 67 to 100:
         artists you know are left out (they only fill up if fewer than 10
         new-artist songs are found).
       </Help>
-      <Button
-        variant="primary"
-        disabled={busy || !changed || !valid}
-        onClick={() =>
-          onSave({
-            seedSource: { type, playlistId: type === 'playlist' ? playlistId : null },
-            discovery: disc,
-          })
-        }
-      >
-        Save
-      </Button>
     </div>
   );
 }
