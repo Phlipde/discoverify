@@ -18,6 +18,7 @@ const { LANGUAGES } = require('../helpers/language');
 const { sanitizeCountry } = require('../helpers/country');
 const { sanitizeRegions } = require('../helpers/regions');
 const tasteFit = require('../helpers/tasteFit');
+const rules = require('../helpers/rules');
 const { configured: mailConfigured } = require('../helpers/mailer');
 const secretBox = require('../helpers/secretBox');
 const { clampShare } = require('../helpers/deepCuts');
@@ -122,7 +123,7 @@ class UserController {
     const t = obj.taste || {};
     const scores = Object.values(t.artistScores || {});
     return {
-      filters: obj.filters,
+      filters: rules.normalize(obj.filters),
       flaggedArtists: obj.flaggedArtists || [],
       recentTracks: obj.recentTracks || [],
       recentlyBlocked: obj.recentlyBlocked || [],
@@ -381,10 +382,15 @@ class UserController {
 
   static sanitizeLanguage(input, current) {
     const l = { enabled: false, allowed: [], unknown: 'keep', useLyrics: true, useMusicBrainz: true, maxLookups: 40, ...current, ...input };
+    const codes = (list) => [...new Set((list || []).map((x) => String(x).toLowerCase()).filter((x) => LANGUAGES[x]))];
+    const blocked = codes(l.blocked);
+    const allowed = codes(l.allowed).filter((c) => !blocked.includes(c));
     return {
       enabled: !!l.enabled,
-      allowed: [...new Set((l.allowed || []).map((x) => String(x).toLowerCase()).filter((x) => LANGUAGES[x]))],
-      blocked: [...new Set((l.blocked || []).map((x) => String(x).toLowerCase()).filter((x) => LANGUAGES[x]))],
+      // "always keep" languages; with `exclusive` they also mean "only these"
+      allowed,
+      blocked,
+      exclusive: l.exclusive === undefined ? allowed.length > 0 : !!l.exclusive,
       unknown: l.unknown === 'drop' ? 'drop' : 'keep',
       useLyrics: l.useLyrics !== false,
       useMusicBrainz: l.useMusicBrainz !== false,
@@ -393,28 +399,29 @@ class UserController {
   }
 
   static sanitizeFilters(input, current) {
-    const f = { ...current, ...(input || {}) };
-    const ai = { ...(current.ai || {}), ...((input && input.ai) || {}) };
+    const cur = rules.normalize(current);
+    const inp = input || {};
+    const ai = { ...(cur.ai || {}), ...(inp.ai || {}) };
+    const merged = { ...cur, ...inp };
+    // old clients may still send the taste filter's "also fine" lists: they
+    // are folded into the always-lists, and a name is never both blocked and allowed
+    const norm = rules.normalize({
+      ...merged,
+      allow: { ...cur.allow, ...(inp.allow || {}) },
+      tasteFit: { ...cur.tasteFit, ...(inp.tasteFit || {}) },
+    });
     return {
-      blockedArtists: (f.blockedArtists || [])
+      blockedArtists: (merged.blockedArtists || [])
         .filter((a) => a && typeof a.id === 'string')
         .map((a) => ({ id: a.id, name: String(a.name || a.id) })),
-      blockedGenres: [
-        ...new Set(
-          (f.blockedGenres || [])
-            .map((g) => String(g).trim().toLowerCase())
-            .filter(Boolean)
-        ),
-      ],
-      blockAudiobookPatterns: f.blockAudiobookPatterns !== false,
-      maxDurationMinutes: Math.max(0, Number(f.maxDurationMinutes) || 0),
-      country: sanitizeCountry((input && input.country) || {}, current.country || {}),
-      tasteFit: tasteFit.sanitize((input && input.tasteFit) || {}, current.tasteFit || {}),
-      regions: sanitizeRegions((input && input.regions) || {}, current.regions || {}),
-      language: UserController.sanitizeLanguage(
-        (input && input.language) || {},
-        current.language || {}
-      ),
+      blockedGenres: rules.lowerWords(merged.blockedGenres, 200),
+      allow: norm.allow,
+      blockAudiobookPatterns: merged.blockAudiobookPatterns !== false,
+      maxDurationMinutes: Math.max(0, Number(merged.maxDurationMinutes) || 0),
+      country: sanitizeCountry(inp.country || {}, cur.country || {}),
+      tasteFit: tasteFit.sanitize(norm.tasteFit),
+      regions: sanitizeRegions(inp.regions || {}, cur.regions || {}),
+      language: UserController.sanitizeLanguage(inp.language || {}, cur.language || {}),
       ai: {
         heuristics: !!ai.heuristics,
         heuristicAction: ai.heuristicAction === 'block' ? 'block' : 'flag',
@@ -473,6 +480,27 @@ class UserController {
     user.flaggedArtists = (user.flaggedArtists || []).filter(
       (a) => a.id !== artist.id
     );
+    await user.save();
+    return UserController.filterState(user);
+  }
+
+  /** One artist: 'never' (blocked), 'always' (kept despite softer rules) or 'none'. */
+  static async setArtistRule(userId, artist, action) {
+    const user = await this.getUser(userId);
+    const current = rules.normalize(user.toObject().filters || {});
+    const without = (list) => (list || []).filter((a) => a.id !== artist.id);
+    const entry = { id: artist.id, name: String(artist.name || artist.id) };
+    const blockedArtists = without(current.blockedArtists);
+    const allowed = without(current.allow.artists);
+    if (action === 'never') blockedArtists.push(entry);
+    if (action === 'always') allowed.push(entry);
+    user.filters = UserController.sanitizeFilters(
+      { blockedArtists, allow: { ...current.allow, artists: allowed } },
+      current
+    );
+    if (action !== 'none') {
+      user.flaggedArtists = (user.flaggedArtists || []).filter((a) => a.id !== artist.id);
+    }
     await user.save();
     return UserController.filterState(user);
   }

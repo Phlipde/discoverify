@@ -5,6 +5,7 @@ const fs = require('fs');
 
 const UserController = require('../controllers/userController');
 const { filterTracks, trackSummary } = require('./playlistFilter');
+const rules = require('./rules');
 const { getCandidates, loadTracks, hydrateTracks } = require('./recommendations');
 const { checkTrack } = require('./trackFilter');
 const { listenbrainzSeedTracks } = require('./similarSources');
@@ -325,8 +326,17 @@ class SpotifyHelper {
     const filtered = await filterTracks(user, candidates, accessToken);
     let pool = filtered.kept.filter((t) => !taken.has(t.id));
     const blocked = [...filtered.blocked];
+    // artists with an "always" rule are never dropped by what was learned or imported (rules.js)
+    const allowRules = rules.normalize((user.filters && user.filters.toObject ? user.filters.toObject() : user.filters) || {}).allow;
+    const rescue = (res) => {
+      const saved = res.dropped.filter((d) => rules.artistAllowed(d.track, allowRules));
+      return {
+        kept: [...res.kept, ...saved.map((d) => d.track)],
+        dropped: res.dropped.filter((d) => !saved.includes(d)),
+      };
+    };
     if (learning) {
-      const ranked = taste.rank(pool, user.taste);
+      const ranked = rescue(taste.rank(pool, user.taste));
       pool = ranked.kept;
       blocked.push(...ranked.dropped);
     }
@@ -339,7 +349,7 @@ class SpotifyHelper {
     if (profileKey === MAIN_PROFILE && dmCfg.enabled && dmCfg.useHistory !== false) {
       const hist = exportSignals.forMix(user.userId);
       if (hist) {
-        const r = exportSignals.dropSkipped(pool, hist.skippedArtists);
+        const r = rescue(exportSignals.dropSkipped(pool, hist.skippedArtists));
         pool = r.kept;
         blocked.push(...r.dropped);
       }

@@ -10,6 +10,7 @@ const { resolveLanguages } = require('./language');
 const { applyRegions } = require('./regions');
 const { ensureGenres } = require('./artistGenres');
 const tasteFit = require('./tasteFit');
+const rules = require('./rules');
 const logger = require('./logger');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -60,9 +61,10 @@ function trackSummary(track) {
  * @returns {Promise<{ kept: object[], blocked: {track: object, reason: string}[] }>}
  */
 async function filterTracksImpl(user, tracks, accessToken) {
-  const filters = (user.filters && user.filters.toObject
+  // old saved shapes are read as the current one (rules.js)
+  const filters = rules.normalize((user.filters && user.filters.toObject
     ? user.filters.toObject()
-    : user.filters) || {};
+    : user.filters) || {});
   const ai = filters.ai || {};
   if (!tracks.length) return { kept: [], blocked: [] };
 
@@ -74,6 +76,7 @@ async function filterTracksImpl(user, tracks, accessToken) {
   const tasteFitOn = tasteFit.sanitize(filters.tasteFit).enabled && !!user.userId;
   const needGenres =
     (filters.blockedGenres && filters.blockedGenres.length > 0) ||
+    filters.allow.genres.length > 0 ||
     ai.heuristics ||
     tasteFitOn ||
     (filters.regions && (filters.regions.indian === 'block' || ['block', 'demote'].includes(filters.regions.turkish))) ||
@@ -146,11 +149,26 @@ async function filterTracksImpl(user, tracks, accessToken) {
 
   const kept = [];
   const blocked = [];
+  // songs an "always" rule keeps are not touched by the softer rules below
+  const exempt = new Set();
   for (const t of tracks) {
     const verdict = checkTrack(t, filters, { artistGenres, aiArtistIds, languages });
     if (verdict.blocked) blocked.push({ track: trackSummary(t), reason: verdict.reason });
-    else kept.push(t);
+    else {
+      kept.push(t);
+      if (verdict.exempt) exempt.add(t.id);
+    }
   }
+  // run a soft rule on the songs that are not exempt, exempt ones keep their place
+  const softly = (list, run) => {
+    if (!exempt.size) return run(list);
+    const rest = run(list.filter((t) => !exempt.has(t.id)));
+    const merged = [...rest.kept];
+    list.forEach((t, i) => {
+      if (exempt.has(t.id)) merged.splice(Math.min(i, merged.length), 0, t);
+    });
+    return { ...rest, kept: merged };
+  };
 
   // Indian / Turkish music: works on what the tracks carry, see regions.js
   const artistCountries = new Map(
@@ -172,14 +190,20 @@ async function filterTracksImpl(user, tracks, accessToken) {
     });
     if (summary) {
       const docsById = new Map([...cache.entries()]);
-      const fit = tasteFit.apply(kept, docsById, tasteFit.effective(summary, filters.tasteFit), filters.tasteFit);
+      // "also fine" genres and countries are the always-lists (rules.js)
+      const tfCfg = {
+        ...filters.tasteFit,
+        extraGenres: filters.allow.genres,
+        extraCountries: filters.allow.artistCountries,
+      };
+      const fit = softly(kept, (list) => tasteFit.apply(list, docsById, tasteFit.effective(summary, tfCfg), tfCfg));
       fit.blocked.forEach((b) => blocked.push({ track: trackSummary(b.track), reason: b.reason }));
       kept.splice(0, kept.length, ...fit.kept);
       fitStats = fit.stats;
     }
   }
 
-  const regional = applyRegions(kept, filters.regions, artistGenres, artistCountries);
+  const regional = softly(kept, (list) => applyRegions(list, filters.regions, artistGenres, artistCountries));
   regional.blocked.forEach((b) => blocked.push({ track: trackSummary(b.track), reason: b.reason }));
   kept.splice(0, kept.length, ...regional.kept);
 

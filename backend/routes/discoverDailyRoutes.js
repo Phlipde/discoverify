@@ -448,6 +448,16 @@ router.post(
 );
 
 router.post(
+  '/artistRule',
+  filterRoute((userId, body) => {
+    const artist = body.artist || {};
+    if (typeof artist.id !== 'string' || !artist.id) throw new Error('artist.id is required');
+    if (!['never', 'always', 'none'].includes(body.action)) throw new Error('action must be never, always or none');
+    return UserController.setArtistRule(userId, artist, body.action);
+  })
+);
+
+router.post(
   '/updateFilters',
   filterRoute((userId, body) =>
     UserController.updateFilters(userId, body.filters)
