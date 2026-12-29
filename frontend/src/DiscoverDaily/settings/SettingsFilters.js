@@ -76,7 +76,7 @@ function TasteFit({ s }) {
       <Help>
         Recommendations come from audio similarity, so they can land in other languages and scenes. This
         compares each song’s artist (home country and genre tags from MusicBrainz) with your own artists.
-        Artists without data are never left out. Applies to the daily list, the daily mix and your extra
+        Artists without data only fill up the list when too few known songs fit. Applies to the daily list, the daily mix and your extra
         playlists; left-out songs are listed under Songs → Skipped as “Outside your taste”.
       </Help>
       <Field label="Strictness" hint="Loose only removes what is clearly foreign to you; strict keeps mostly your usual countries and genres.">

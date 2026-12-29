@@ -40,20 +40,48 @@ test('the profile counts countries and tags of known artists', () => {
   assert.ok(summary.tags.pop > 0.3);
 });
 
-test('songs far from the profile are left out, unknown artists and fitting ones stay', () => {
+test('songs far from the profile are left out, a salsa song from a fitting country too', () => {
   const { docs, summary } = profileOf();
   Object.values(others).forEach((d) => docs.set(d.artistId, d));
-  const tracks = Object.values(others).map((d) => tr(null, d.artistId));
-  const out = tasteFit.apply(tracks, docs, tasteFit.effective(summary, {}), { surprise: 0 }, Date.now());
-  // below MIN_KEEP the best outsiders come back, so look at the ones really dropped with a big list
-  assert.ok(out.stats.refilled > 0);
-  const many = [];
-  for (let i = 0; i < 50; i += 1) many.push({ ...tracks[i % 2 === 0 ? 3 : 4], id: `x${i}` }); // 50 fitting/unknown
-  const res = tasteFit.apply([...tracks, ...many], docs, tasteFit.effective(summary, {}), { surprise: 0 });
+  docs.set('salsa', doc('salsa', 'US', ['salsa', 'latin', 'cuban']));
+  const fitting = Array.from({ length: 50 }, (_, i) => ({ ...tr(null, 'm1'), id: `x${i}` }));
+  const tracks = [...Object.values(others).map((d) => tr(null, d.artistId)), tr(null, 'salsa'), ...fitting];
+  const res = tasteFit.apply(tracks, docs, tasteFit.effective(summary, {}), { surprise: 0 });
   const dropped = res.blocked.map((b) => b.track.artists[0].id).sort();
-  assert.deepStrictEqual(dropped, ['o1', 'o2', 'o3']);
-  assert.match(res.blocked[0].reason, /outside your taste/);
-  assert.ok(res.kept.some((t) => t.artists[0].id === 'o5'), 'no data = not dropped');
+  assert.deepStrictEqual(dropped, ['o1', 'o2', 'o3', 'o5', 'o6', 'salsa'].sort(), 'o5 has no data and 50 songs already fit; o6 is German but with an unmatched tag');
+  assert.match(res.blocked.find((b) => b.track.artists[0].id === 'salsa').reason, /outside your taste/);
+  assert.ok(res.kept.some((t) => t.artists[0].id === 'o4'), 'US pop fits');
+});
+
+test('loose strictness lets a genre-only mismatch from a fitting country pass, normal does not', () => {
+  const { docs, summary } = profileOf();
+  docs.set('salsa', doc('salsa', 'US', ['salsa']));
+  const fitting = Array.from({ length: 50 }, (_, i) => ({ ...tr(null, 'm1'), id: `x${i}` }));
+  const run = (strictness) => tasteFit.apply([tr(null, 'salsa'), ...fitting], docs, tasteFit.effective(summary, {}), { surprise: 0, strictness });
+  assert.strictEqual(run('normal').blocked.length, 1);
+  assert.strictEqual(run('loose').blocked.length, 0);
+});
+
+test('artists without data only fill up when too few known songs fit', () => {
+  const { docs, summary } = profileOf();
+  docs.set('o5', { artistId: 'o5' });
+  const few = Array.from({ length: 10 }, (_, i) => ({ ...tr(null, 'm1'), id: `x${i}` }));
+  const unknown = Array.from({ length: 60 }, (_, i) => ({ ...tr(null, 'o5'), id: `u${i}` }));
+  const res = tasteFit.apply([...unknown, ...few], docs, tasteFit.effective(summary, {}), { surprise: 0 });
+  assert.strictEqual(res.kept.length, 45, 'known fits first, then fillers up to 45');
+  assert.deepStrictEqual(res.kept.slice(0, 10).map((t) => t.id), few.map((t) => t.id));
+  assert.strictEqual(res.blocked.length, 25);
+  assert.match(res.blocked[0].reason, /no genre data/);
+});
+
+test('far-out songs only come back when fewer than 30 songs are left', () => {
+  const { docs, summary } = profileOf();
+  docs.set('o1', others.cantonese);
+  const few = Array.from({ length: 5 }, (_, i) => ({ ...tr(null, 'm1'), id: `x${i}` }));
+  const far = Array.from({ length: 40 }, (_, i) => ({ ...tr(null, 'o1'), id: `far${i}` }));
+  const res = tasteFit.apply([...far, ...few], docs, tasteFit.effective(summary, {}), { surprise: 0 });
+  assert.strictEqual(res.kept.length, 30);
+  assert.strictEqual(res.stats.refilled, 25);
 });
 
 test('corrections: an extra country is accepted, a removed one no longer counts', () => {
