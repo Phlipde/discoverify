@@ -11,10 +11,13 @@ const TasteProfile = require('../models/tasteProfileSchema');
 const { ensureGenres } = require('./artistGenres');
 
 const THRESHOLDS = { loose: 0.1, normal: 0.3, strict: 0.55 };
-const REF_COUNTRY = 0.06; // a country that is >= 6% of your listening counts as fully "yours"
-const REF_TAG = 0.04; // a tag on >= 4% of your artists likewise
+const REF_COUNTRY = 0.04; // a country that is >= 4% of your listening counts as fully "yours"
+const REF_TAG = 0.03; // a tag on >= 3% of your artists likewise
+// a song with no matching tag still gets this much (loose ignores genre almost completely, strict not at all)
+const GENRE_FLOOR = { loose: 0.4, normal: 0.2, strict: 0 };
 const MIN_PROFILE = 8; // artists with data needed before the profile is trusted
-const MIN_KEEP = 40; // never leave fewer candidates than this (best-fitting outsiders come back)
+const FILL_TARGET = 45; // known-fitting songs first; artists without data only fill up to this many
+const EMERGENCY_MIN = 30; // only below this do far-out songs come back, best-fitting first
 const PROFILE_TTL_MS = 24 * 3600 * 1000;
 const PROFILE_LOOKUPS = 60;
 const MAX_PROFILE_ARTISTS = 250;
@@ -94,7 +97,7 @@ function effective(summary, settings) {
 }
 
 /** @returns {{fit:number|null, parts:object}} fit 0..1, null = no data to judge */
-function scoreArtist(doc, profile) {
+function scoreArtist(doc, profile, strictness = 'normal') {
   if (!profile.trusted || !doc || !doc.genresFetchedAt || doc.genresMatched === false) return { fit: null, parts: {} };
   const parts = {};
   if (doc.country && Object.keys(profile.countries).length) {
@@ -104,7 +107,8 @@ function scoreArtist(doc, profile) {
   const tags = usableTags(doc.genres);
   if (tags.length && Object.keys(profile.tags).length) {
     const best = tags.map((g) => [g, Math.min(1, (profile.tags[g] || 0) / REF_TAG)]).sort((a, b) => b[1] - a[1])[0];
-    parts.genre = { tags: tags.slice(0, 3), best: best[0], score: 0.4 + 0.6 * best[1] };
+    const floor = GENRE_FLOOR[strictness];
+    parts.genre = { tags: tags.slice(0, 3), best: best[0], score: floor + (1 - floor) * best[1] };
   }
   const scores = Object.values(parts).map((p) => p.score);
   return { fit: scores.length ? Math.min(...scores) : null, parts };
@@ -130,32 +134,37 @@ function why(parts) {
  */
 function apply(tracks, docs, profile, rawSettings, now = Date.now()) {
   const s = sanitize(rawSettings);
-  const stats = { checked: 0, unknown: 0, outside: 0, surprises: 0, refilled: 0 };
+  const stats = { checked: 0, unknown: 0, unknownKept: 0, outside: 0, surprises: 0, refilled: 0 };
   if (!s.enabled || !profile || !profile.trusted) return { kept: tracks, blocked: [], stats: { ...stats, off: true } };
   const day = new Date(now).toISOString().slice(0, 10);
   const thr = THRESHOLDS[s.strictness];
-  const kept = [];
+  const fits = [];
+  const unknown = [];
   const out = [];
   for (const t of tracks) {
     // a song with several artists fits if one of them does
-    const scored = (t.artists || []).map((a) => scoreArtist(docs.get(a.id), profile)).filter((x) => x.fit !== null);
+    const scored = (t.artists || []).map((a) => scoreArtist(docs.get(a.id), profile, s.strictness)).filter((x) => x.fit !== null);
     stats.checked += 1;
-    if (!scored.length) { stats.unknown += 1; kept.push(t); continue; }
+    if (!scored.length) { stats.unknown += 1; unknown.push(t); continue; }
     const best = scored.sort((a, b) => b.fit - a.fit)[0];
-    if (best.fit >= thr) { kept.push(t); continue; }
-    if (surprises(t.id, day, s.surprise)) { stats.surprises += 1; kept.push(t); continue; }
+    if (best.fit >= thr) { fits.push(t); continue; }
+    if (surprises(t.id, day, s.surprise)) { stats.surprises += 1; fits.push(t); continue; }
     out.push({ track: t, fit: best.fit, parts: best.parts });
   }
   out.sort((a, b) => b.fit - a.fit);
-  const need = Math.max(0, MIN_KEEP - kept.length);
-  const back = out.splice(0, Math.min(need, out.length));
+  // artists without data only fill up: they are a guess, not a fit
+  const room = Math.max(0, FILL_TARGET - fits.length);
+  const fillers = unknown.slice(0, room);
+  stats.unknownKept = fillers.length;
+  const kept = [...fits, ...fillers];
+  const blocked = unknown.slice(room).map((t) => ({ track: t, reason: 'outside your taste (no genre data for this artist yet, enough other songs fit)' }));
+  const back = out.splice(0, Math.max(0, EMERGENCY_MIN - kept.length));
   stats.refilled = back.length;
-  // refilled songs keep their place at the end: the best-fitting outsiders
   back.forEach((b) => kept.push(b.track));
   stats.outside = out.length;
   return {
     kept,
-    blocked: out.map((o) => ({ track: o.track, reason: `outside your taste (${why(o.parts)})` })),
+    blocked: [...out.map((o) => ({ track: o.track, reason: `outside your taste (${why(o.parts)})` })), ...blocked],
     stats,
   };
 }
