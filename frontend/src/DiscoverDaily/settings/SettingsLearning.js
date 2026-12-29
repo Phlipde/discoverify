@@ -62,6 +62,23 @@ export default function SettingsLearning() {
         onSync={() => s.run(async () => { s.apply(await s.call('syncFeedback')); }, 'Feedback playlists read.')}
       />
 
+      <Feature
+        title="Keep my listening history up to date"
+        desc="Once an hour the app reads your last 50 played songs from Spotify and adds them to the history that the daily mix learns from."
+        on={state.features.historySync !== false}
+        disabled={s.busy}
+        onToggle={(v) => s.setFeature({ historySync: v })}
+        status={state.historySync && state.historySync.lastAt
+          ? `${Number(state.historySync.plays).toLocaleString()} plays stored. Last read ${fmtDate(state.historySync.lastAt)}${state.historySync.lastError ? ` (${state.historySync.lastError})` : `, ${state.historySync.lastAdded} new`}.`
+          : 'Not read yet.'}
+      >
+        <p className="dd-help">
+          Works with or without an imported Spotify data download, and fills the gap after the download ends
+          (it is a few days old when it arrives). Spotify’s list has no skip information, so these plays
+          never count towards “artists you mostly skip”. One request per hour.
+        </p>
+      </Feature>
+
       <AiEditor state={state} user={s.user} busy={s.busy} setFeature={s.setFeature} onError={s.setError} />
     </Shell>
   );
