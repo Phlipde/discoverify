@@ -165,7 +165,7 @@ async function recentlyPlayed(user, accessToken, now = Date.now()) {
   const list = ((body && body.items) || [])
     .map((i) => i && i.track)
     .filter((t) => t && t.id && !seen.has(t.id) && seen.add(t.id))
-    .map((t) => ({ id: t.id, artistId: t.artists && t.artists[0] && t.artists[0].id }));
+    .map((t) => ({ id: t.id, artistId: t.artists && t.artists[0] && t.artists[0].id, artistName: t.artists && t.artists[0] && t.artists[0].name }));
   remember(key, list, now);
   return list;
 }
@@ -182,7 +182,7 @@ async function topTracks(user, accessToken, now = Date.now()) {
     ((body && body.items) || []).forEach((t) => {
       if (t && t.id && !seen.has(t.id)) {
         seen.add(t.id);
-        list.push({ id: t.id, artistId: t.artists && t.artists[0] && t.artists[0].id });
+        list.push({ id: t.id, artistId: t.artists && t.artists[0] && t.artists[0].id, artistName: t.artists && t.artists[0] && t.artists[0].name });
       }
     });
   }
@@ -380,4 +380,4 @@ async function buildImpl(user, options, accessToken, deps, extra = {}) {
 
 const build = (...args) => withFeature('dailyMix', () => buildImpl(...args));
 
-module.exports = { build, SOURCE_KEYS, sanitize, allocate, interleave, rngFor, shuffle, clampShare, MAX_PLAYLISTS, _cache: cache };
+module.exports = { build, recentlyPlayed, topTracks, playlistTracks, SOURCE_KEYS, sanitize, allocate, interleave, rngFor, shuffle, clampShare, MAX_PLAYLISTS, _cache: cache };

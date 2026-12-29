@@ -40,6 +40,17 @@ const defaults = () => ({
     country: { enabled: false, mode: 'block', codes: [] },
     // Leave out Indian music / push Turkish music back; see helpers/regions.js
     regions: { indian: 'off', turkish: 'off' },
+    // Leave out songs far from what you listen to (profile from your top,
+    // saved and recent artists), see helpers/tasteFit.js
+    tasteFit: {
+      enabled: true,
+      strictness: 'normal',
+      surprise: 10,
+      extraCountries: [],
+      removedCountries: [],
+      extraGenres: [],
+      removedGenres: [],
+    },
     ai: {
       heuristics: false,
       // 'flag' = only list the artist for review, 'block' = also keep it out

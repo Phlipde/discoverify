@@ -9,6 +9,7 @@ const { countRecentReleases, isHeuristicSuspicious } = require('./aiDetector');
 const { resolveLanguages } = require('./language');
 const { applyRegions } = require('./regions');
 const { ensureGenres } = require('./artistGenres');
+const tasteFit = require('./tasteFit');
 const logger = require('./logger');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -70,9 +71,11 @@ async function filterTracksImpl(user, tracks, accessToken) {
     for (const a of t.artists || []) artists.set(a.id, a);
   }
 
+  const tasteFitOn = tasteFit.sanitize(filters.tasteFit).enabled && !!user.userId;
   const needGenres =
     (filters.blockedGenres && filters.blockedGenres.length > 0) ||
     ai.heuristics ||
+    tasteFitOn ||
     (filters.regions && (filters.regions.indian === 'block' || ['block', 'demote'].includes(filters.regions.turkish))) ||
     (filters.language && filters.language.enabled);
   const cache = await loadCache([...artists.keys()]);
@@ -153,6 +156,29 @@ async function filterTracksImpl(user, tracks, accessToken) {
   const artistCountries = new Map(
     [...cache.values()].filter((d) => d.country).map((d) => [d.artistId, d.country])
   );
+  // far from what the user listens to: see tasteFit.js
+  let fitStats = null;
+  if (tasteFitOn) {
+    const summary = await tasteFit.ensureProfile(user, accessToken, {
+      loadDocs: async (ids) => {
+        const missing = ids.filter((id) => !cache.has(id));
+        (await ArtistCache.find({ artistId: { $in: missing } })).forEach((d) => cache.set(d.artistId, d));
+        return new Map(ids.filter((id) => cache.has(id)).map((id) => [id, cache.get(id)]));
+      },
+      create: (a) => getOrCreate(cache, a),
+    }).catch((e) => {
+      logger.warn({ event: 'taste_profile_failed', err: e.message }, 'Taste profile failed');
+      return null;
+    });
+    if (summary) {
+      const docsById = new Map([...cache.entries()]);
+      const fit = tasteFit.apply(kept, docsById, tasteFit.effective(summary, filters.tasteFit), filters.tasteFit);
+      fit.blocked.forEach((b) => blocked.push({ track: trackSummary(b.track), reason: b.reason }));
+      kept.splice(0, kept.length, ...fit.kept);
+      fitStats = fit.stats;
+    }
+  }
+
   const regional = applyRegions(kept, filters.regions, artistGenres, artistCountries);
   regional.blocked.forEach((b) => blocked.push({ track: trackSummary(b.track), reason: b.reason }));
   kept.splice(0, kept.length, ...regional.kept);
@@ -168,7 +194,7 @@ async function filterTracksImpl(user, tracks, accessToken) {
     );
   }
 
-  return { kept, blocked, genres: genreInfo };
+  return { kept, blocked, genres: genreInfo, tasteFit: fitStats };
 }
 
 const filterTracks = (...args) => withFeature('filters', () => filterTracksImpl(...args));

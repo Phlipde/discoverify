@@ -17,6 +17,7 @@ const KIND_LABEL = {
   audiobook: 'Audiobook',
   length: 'Too long',
   taste: 'Often skipped',
+  outside_taste: 'Outside your taste',
   known_artist: 'Known artist',
   thumbs_down: 'Thumbs down',
   other: 'Other',
