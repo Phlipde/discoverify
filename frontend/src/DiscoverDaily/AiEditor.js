@@ -56,7 +56,31 @@ export function AiHistory({ history }) {
   return <ul className="dd-ai-days">{history.map((h) => <Day key={h.at} entry={h} />)}</ul>;
 }
 
-function Chat({ ai, user, setAi, onError }) {
+function Proposal({ p, busy, onAct }) {
+  const done = { applied: 'Applied', declined: 'Dismissed', undone: 'Undone' }[p.status];
+  return (
+    <div className="dd-ai-prop">
+      <strong>{p.label}</strong>
+      <div className="dd-ai-change">
+        {p.diff ? <span className="dd-ai-new">{p.diff}</span> : (
+          <><span className="dd-ai-old">{p.oldText}</span> → <span className="dd-ai-new">{p.newText}</span></>
+        )}
+      </div>
+      {p.why ? <div className="dd-help">{p.why}</div> : null}
+      <div className="dd-btn-row">
+        {p.status === 'pending' ? (
+          <>
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => onAct(p.id, 'apply')}>Apply</Button>
+            <Button variant="link" size="sm" disabled={busy} onClick={() => onAct(p.id, 'decline')}>Dismiss</Button>
+          </>
+        ) : <Tag color={p.status === 'applied' ? 'green' : undefined}>{done}</Tag>}
+        {p.status === 'applied' ? <Button variant="link" size="sm" disabled={busy} onClick={() => onAct(p.id, 'undo')}>Undo</Button> : null}
+      </div>
+    </div>
+  );
+}
+
+function Chat({ ai, user, setAi, onError, onState }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const left = ai.usage.chat.limit > 0 ? ai.usage.chat.limit - ai.usage.chat.used : 99;
@@ -69,6 +93,17 @@ function Chat({ ai, user, setAi, onError }) {
       const r = await DiscoverDailyHelper.aiEditor(user.userId, user.refreshToken, 'ask', q);
       setAi(r.ai);
       setText('');
+    } catch (e) {
+      onError(e.message);
+    }
+    setBusy(false);
+  };
+  const act = async (id, action) => {
+    setBusy(true);
+    try {
+      const r = await DiscoverDailyHelper.aiEditor(user.userId, user.refreshToken, action, '', id);
+      setAi(r.ai);
+      if (r.state && onState) onState(r.state);
     } catch (e) {
       onError(e.message);
     }
@@ -88,13 +123,18 @@ function Chat({ ai, user, setAi, onError }) {
     <>
       <h3 className="dd-ai-h">Ask the editor</h3>
       <Help>
-        Ask why it kept or removed songs, or what you should write in the wishes. It knows the last 10
-        days of its own decisions and the earlier questions of this chat. Every question is one Gemini
+        Ask why it kept or removed songs, or tell it what to change (“less pop, no salsa”). It knows the
+        last 10 days of its decisions, your playlist settings and the earlier questions of this chat. It
+        can suggest changes to those settings; nothing changes until you tap Apply, and you can undo it.
+        It never sees API keys, e-mail settings or other server settings. Every question is one Gemini
         request and is only sent when you press Ask.
       </Help>
       <div className="dd-ai-chat">
         {ai.chat.map((m) => (
-          <p key={m.at + m.role} className={`dd-ai-msg ${m.role}`}>{m.text}</p>
+          <div key={m.at + m.role} className={`dd-ai-msg ${m.role}`}>
+            <p>{m.text}</p>
+            {(m.proposals || []).map((p) => <Proposal key={p.id} p={p} busy={busy} onAct={act} />)}
+          </div>
         ))}
       </div>
       <textarea
@@ -124,7 +164,7 @@ function Chat({ ai, user, setAi, onError }) {
 }
 
 // AI editor: switch, wishes and a chat with the editor. Its day-by-day history is in the admin debug area.
-export default function AiEditor({ state, user, busy, setFeature, onError }) {
+export default function AiEditor({ state, user, busy, setFeature, onError, onState }) {
   const cur = (state.features && state.features.aiEditor) || { enabled: false, wishes: '' };
   const [wishes, setWishes] = useState(cur.wishes);
   const [ai, setAi] = useState(null);
@@ -170,7 +210,7 @@ export default function AiEditor({ state, user, busy, setFeature, onError }) {
           onBlur={commit}
         />
       </Field>
-      {ai ? <Chat ai={ai} user={user} setAi={setAi} onError={onError} /> : null}
+      {ai ? <Chat ai={ai} user={user} setAi={setAi} onError={onError} onState={onState} /> : null}
     </Feature>
   );
 }

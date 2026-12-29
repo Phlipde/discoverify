@@ -30,7 +30,11 @@ export default function useSettings({ withPlaylists = false } = {}) {
   const filtersRef = useRef(null);
 
   const apply = (s) => {
-    setState(s);
+    // only the first load carries these; saves return the plain state
+    setState((prev) => ({
+      ...(prev ? { isAdmin: prev.isAdmin, geminiConfigured: prev.geminiConfigured } : {}),
+      ...s,
+    }));
     filtersRef.current = s.filters;
     setFilters(s.filters);
   };

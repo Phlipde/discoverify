@@ -308,8 +308,8 @@ class DiscoverDailyHelper {
   }
 
   /** AI editor: state (history, chat, counters); action 'ask' (message) or 'reset'. */
-  static aiEditor(userId, refreshToken, action = null, message = '') {
-    return DiscoverDailyHelper.authedPost('aiEditor', userId, refreshToken, { action, message });
+  static aiEditor(userId, refreshToken, action = null, message = '', proposalId = null) {
+    return DiscoverDailyHelper.authedPost('aiEditor', userId, refreshToken, { action, message, proposalId });
   }
 
   static moreLikeThis(userId, refreshToken, trackId) {

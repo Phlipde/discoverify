@@ -79,7 +79,7 @@ export default function SettingsLearning() {
         </p>
       </Feature>
 
-      <AiEditor state={state} user={s.user} busy={s.busy} setFeature={s.setFeature} onError={s.setError} />
+      <AiEditor state={state} user={s.user} busy={s.busy} setFeature={s.setFeature} onError={s.setError} onState={s.apply} />
     </Shell>
   );
 }
