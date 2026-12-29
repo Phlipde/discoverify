@@ -54,6 +54,12 @@ function db() {
     if (!conn.prepare('PRAGMA table_info(export_plays)').all().some((c) => c.name === 'src')) {
       conn.exec("ALTER TABLE export_plays ADD COLUMN src TEXT NOT NULL DEFAULT 'export'");
     }
+    // polled plays only: exact time (ms), track length and the skip estimate (see estimateSkips)
+    for (const col of ['ts', 'dur', 'est']) {
+      if (!conn.prepare('PRAGMA table_info(export_plays)').all().some((c) => c.name === col)) {
+        conn.exec(`ALTER TABLE export_plays ADD COLUMN ${col} INTEGER`);
+      }
+    }
     conn.exec(`CREATE TABLE IF NOT EXISTS export_poll_state (
       user_key TEXT PRIMARY KEY,
       after_ms INTEGER NOT NULL DEFAULT 0,
@@ -227,14 +233,14 @@ const POLL_SLACK_MIN = 1;
  * is skipped when the same song already stands within a minute (the data
  * download's timestamp can differ by seconds). Polled plays are stored with
  * skipped = 0 and ms = 0 because the list has neither: they count as plays,
- * never as skips (see src in getSignals).
+ * never as skips; the skip estimate is added later (updateSkipEstimates).
  * @param {{playedAt: string, id: string, name: string, artist: string, album?: string}[]} plays
  * @returns {{added: number, newest: number}} newest = latest played_at in ms (0 if none)
  */
 function addPolled(userKey, plays) {
   const conn = db();
   const ins = conn.prepare(`INSERT OR IGNORE INTO export_plays
-    (user_key, minute, track_key, track_id, name, artist, album, ms, skipped, src) VALUES (?,?,?,?,?,?,?,?,?, 'poll')`);
+    (user_key, minute, track_key, track_id, name, artist, album, ms, skipped, src, ts, dur) VALUES (?,?,?,?,?,?,?,?,?, 'poll', ?, ?)`);
   const near = conn.prepare('SELECT 1 FROM export_plays WHERE user_key = ? AND minute BETWEEN ? AND ? AND (track_key = ? OR track_key = ?) LIMIT 1');
   let added = 0;
   let newest = 0;
@@ -249,10 +255,75 @@ function addPolled(userKey, plays) {
       const minute = Math.floor(ts / 60000);
       const key = trackKey(id, artist, name);
       if (near.get(userKey, minute - POLL_SLACK_MIN, minute + POLL_SLACK_MIN, key, nameKey(artist, name))) continue;
-      added += Number(ins.run(userKey, minute, key, id, name, artist, clip(x.album, 300), 0, 0).changes);
+      const dur = Number(x.durationMs);
+      added += Number(ins.run(userKey, minute, key, id, name, artist, clip(x.album, 300), 0, 0, ts, Number.isFinite(dur) && dur > 0 ? Math.round(dur) : null).changes);
     }
   });
   return { added, newest };
+}
+
+// ---- estimating skips from recently-played ----------------------------------
+// Spotify's list has no skip flag, only played_at and the track. If a song runs
+// to its end and the next one starts right away, the time between two entries
+// equals the song's length; a much shorter gap means the song was cut off.
+// Spotify's docs only say played_at is "the date and time the track was played",
+// not whether that is the start or the end of the play, so which of the two it is
+// is read from the data: in the right reading many gaps match a track length
+// exactly (songs that ran to the end), in the wrong one hardly any do.
+// Pauses, other devices and gaps between sessions make a gap longer, never
+// shorter, so they are left out ("unknown") rather than counted as plays or skips.
+// Plays under ~30 s are not in the list at all (as far as known), so quick skips
+// cannot be seen by this; only songs cut off after a while can.
+const MATCH_MS = 8000;
+const EARLY = 0.4; // ran less than 40 % of its length: counts as skipped
+const DONE = 0.85; // ran at least 85 %: counts as played
+const MIN_DUR_MS = 60000;
+const MAX_GAP_MS = 30 * 60000;
+const MIN_MATCHES = 15;
+
+/**
+ * Pure. rows = [{ts, dur}] in time order. Returns {mode, est} where mode is 'end',
+ * 'start' or null (cannot tell, then nothing is estimated) and est[i] is
+ * 1 (cut off early), 0 (played through) or null (unknown).
+ */
+function estimateSkips(rows) {
+  const est = rows.map(() => null);
+  let endHit = 0;
+  let startHit = 0;
+  for (let i = 1; i < rows.length; i += 1) {
+    const gap = rows[i].ts - rows[i - 1].ts;
+    if (gap <= 0 || gap > MAX_GAP_MS) continue;
+    const e = Math.abs(gap - rows[i].dur) <= MATCH_MS;
+    const s = Math.abs(gap - rows[i - 1].dur) <= MATCH_MS;
+    if (e && !s) endHit += 1;
+    if (s && !e) startHit += 1;
+  }
+  let mode = null;
+  if (endHit >= MIN_MATCHES && endHit >= 2 * startHit) mode = 'end';
+  else if (startHit >= MIN_MATCHES && startHit >= 2 * endHit) mode = 'start';
+  if (!mode) return { mode, est, endHit, startHit };
+  for (let i = 1; i < rows.length; i += 1) {
+    const gap = rows[i].ts - rows[i - 1].ts;
+    if (gap <= 0 || gap > MAX_GAP_MS) continue;
+    const idx = mode === 'end' ? i : i - 1; // the song whose run the gap measures
+    const dur = rows[idx].dur;
+    if (!(dur >= MIN_DUR_MS)) continue;
+    const r = gap / dur;
+    if (r < EARLY) est[idx] = 1;
+    else if (r >= DONE && gap <= dur + 20000) est[idx] = 0;
+  }
+  return { mode, est, endHit, startHit };
+}
+
+/** Looks at the user's latest polled plays and stores the estimate per play. */
+function updateSkipEstimates(userKey, limit = 400) {
+  const conn = db();
+  const rows = conn.prepare(`SELECT minute, track_key, ts, dur FROM export_plays
+    WHERE user_key = ? AND src = 'poll' AND ts IS NOT NULL AND dur IS NOT NULL ORDER BY ts DESC LIMIT ?`).all(userKey, limit).reverse();
+  const r = estimateSkips(rows.map((x) => ({ ts: Number(x.ts), dur: Number(x.dur) })));
+  const upd = conn.prepare('UPDATE export_plays SET est = ? WHERE user_key = ? AND minute = ? AND track_key = ?');
+  inTransaction(conn, () => rows.forEach((x, i) => upd.run(r.est[i], userKey, x.minute, x.track_key)));
+  return { mode: r.mode, estimated: r.est.filter((v) => v !== null).length, endHit: r.endHit, startHit: r.startHit };
 }
 
 function pollState(userKey) {
@@ -312,17 +383,21 @@ function getSignals(userKey, { now = Date.now(), limit = 50 } = {}) {
   if (s.plays) {
     const artists = new Map();
     const tracks = new Map();
-    const rows = c.prepare('SELECT minute, track_key k, track_id id, name, artist, skipped, src FROM export_plays WHERE user_key = ?').all(userKey);
+    const rows = c.prepare('SELECT minute, track_key k, track_id id, name, artist, skipped, src, est FROM export_plays WHERE user_key = ?').all(userKey);
     for (const r of rows) {
       const t = r.minute * 60000;
       const w = (r.skipped ? -0.5 : 1) * 0.5 ** (Math.max(0, now - t) / (HALF_LIFE_DAYS * DAY));
       const ak = norm(r.artist);
       const a = artists.get(ak) || {
-        artist: r.artist, score: 0, plays: 0, known: 0, full: 0, skips: 0, last: 0, recent: 0,
+        artist: r.artist, score: 0, plays: 0, known: 0, cut: 0, full: 0, skips: 0, last: 0, recent: 0,
       };
       a.score += w; a.plays += 1; a.last = Math.max(a.last, t);
-      if (r.src !== 'poll') a.known += 1; // recently-played says nothing about skips
-      if (r.skipped) a.skips += 1; else a.full += 1;
+      // Skips: the data download knows them (weight 1). For polled plays only the
+      // estimate from play gaps exists, and one early skip counts for little (0.5).
+      if (r.src !== 'poll') { a.known += 1; if (r.skipped) a.skips += 1; } else if (r.est !== null && r.est !== undefined) {
+        a.known += 0.5; if (r.est === 1) a.skips += 0.5;
+      }
+      if (r.skipped || r.est === 1) a.cut += 1; else a.full += 1;
       if (now - t < 60 * DAY) a.recent += 1;
       artists.set(ak, a);
       const tr = tracks.get(r.k) || {
@@ -369,4 +444,4 @@ function getSignals(userKey, { now = Date.now(), limit = 50 } = {}) {
   return out;
 }
 
-module.exports = { detect, importFile, stats, forget, getSignals, addPolled, pollState, savePollState };
+module.exports = { detect, importFile, stats, forget, getSignals, estimateSkips, updateSkipEstimates, addPolled, pollState, savePollState };
