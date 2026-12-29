@@ -137,6 +137,9 @@ class UserController {
         geminiCurator: UserController.sanitizeCurator(obj.features && obj.features.geminiCurator),
       },
       feedback: require('../helpers/feedbackPlaylists').publicState(obj.feedback),
+      historySync: (() => {
+        try { return { ...spotifyExport.pollState(obj.userId), plays: spotifyExport.stats(obj.userId).plays }; } catch (e) { return null; }
+      })(),
       taste: {
         lastLearnedAt: t.lastLearnedAt || null,
         likedArtists: scores.filter((v) => v > 0).length,
@@ -199,6 +202,7 @@ class UserController {
       aiEditor: require('../helpers/aiEditor').sanitize(f.aiEditor),
       dailyMix: require('../helpers/dailyMix').sanitize(f.dailyMix),
       feedbackPlaylists: f.feedbackPlaylists === true,
+      historySync: f.historySync !== false,
     };
   }
 

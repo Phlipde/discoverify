@@ -49,6 +49,18 @@ function db() {
       artist TEXT NOT NULL,
       PRIMARY KEY (user_key, track_key)
     )`);
+    // 'export' = from Spotify's data download (knows skips and play time),
+    // 'poll' = read later from recently-played (no skip information at all)
+    if (!conn.prepare('PRAGMA table_info(export_plays)').all().some((c) => c.name === 'src')) {
+      conn.exec("ALTER TABLE export_plays ADD COLUMN src TEXT NOT NULL DEFAULT 'export'");
+    }
+    conn.exec(`CREATE TABLE IF NOT EXISTS export_poll_state (
+      user_key TEXT PRIMARY KEY,
+      after_ms INTEGER NOT NULL DEFAULT 0,
+      last_at INTEGER,
+      last_added INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT
+    )`);
     ready = true;
   }
   return conn;
@@ -61,7 +73,8 @@ const trackIdOf = (uri) => {
   const m = TRACK_URI.exec(String(uri || ''));
   return m ? m[1] : null;
 };
-const trackKey = (id, artist, name) => id || `${norm(artist)}|${norm(name)}`;
+const nameKey = (artist, name) => `${norm(artist)}|${norm(name)}`;
+const trackKey = (id, artist, name) => id || nameKey(artist, name);
 
 /** "2021-03-04 12:34" (account data, UTC) or ISO "2021-03-04T12:34:56Z" -> epoch ms, or null */
 function parseTime(v) {
@@ -149,11 +162,20 @@ function importFile(userKey, json) {
     if (json.length > MAX_ROWS_PER_FILE) throw new Error('The file is too large');
     const ins = conn.prepare(`INSERT OR IGNORE INTO export_plays
       (user_key, minute, track_key, track_id, name, artist, album, ms, skipped) VALUES (?,?,?,?,?,?,?,?,?)`);
+    // A play we read from recently-played earlier is the same play as the one in
+    // this file (the two timestamps can differ by a few seconds): the file's row
+    // knows the play time and skips, so it replaces the polled one.
+    const polled = conn.prepare("SELECT MIN(minute) m FROM export_plays WHERE user_key = ? AND src = 'poll'").get(userKey);
+    const polledFrom = polled && polled.m !== null && polled.m !== undefined ? Number(polled.m) - 1 : null;
+    const dropNear = conn.prepare("DELETE FROM export_plays WHERE user_key = ? AND src = 'poll' AND minute BETWEEN ? AND ? AND (track_key = ? OR track_key = ?)");
     inTransaction(conn, () => {
       for (const row of json) {
         const p = toPlay(row, kind);
         if (!p) continue;
         rows += 1;
+        if (polledFrom !== null && p.minute >= polledFrom) {
+          dropNear.run(userKey, p.minute - 1, p.minute + 1, p.key, nameKey(p.artist, p.name));
+        }
         added += Number(ins.run(userKey, p.minute, p.key, p.id, p.name, p.artist, p.album, p.ms, p.skipped).changes);
       }
     });
@@ -198,8 +220,62 @@ function stats(userKey) {
   };
 }
 
+const POLL_SLACK_MIN = 1;
+
+/**
+ * Stores plays read from Spotify's recently-played list. Safe to repeat. A play
+ * is skipped when the same song already stands within a minute (the data
+ * download's timestamp can differ by seconds). Polled plays are stored with
+ * skipped = 0 and ms = 0 because the list has neither: they count as plays,
+ * never as skips (see src in getSignals).
+ * @param {{playedAt: string, id: string, name: string, artist: string, album?: string}[]} plays
+ * @returns {{added: number, newest: number}} newest = latest played_at in ms (0 if none)
+ */
+function addPolled(userKey, plays) {
+  const conn = db();
+  const ins = conn.prepare(`INSERT OR IGNORE INTO export_plays
+    (user_key, minute, track_key, track_id, name, artist, album, ms, skipped, src) VALUES (?,?,?,?,?,?,?,?,?, 'poll')`);
+  const near = conn.prepare('SELECT 1 FROM export_plays WHERE user_key = ? AND minute BETWEEN ? AND ? AND (track_key = ? OR track_key = ?) LIMIT 1');
+  let added = 0;
+  let newest = 0;
+  inTransaction(conn, () => {
+    for (const x of plays) {
+      const ts = parseTime(x && x.playedAt);
+      const name = clip(x && x.name, 300);
+      const artist = clip(x && x.artist, 300);
+      if (!ts || !name || !artist) continue;
+      newest = Math.max(newest, ts);
+      const id = x.id && /^[A-Za-z0-9]{10,30}$/.test(x.id) ? x.id : null;
+      const minute = Math.floor(ts / 60000);
+      const key = trackKey(id, artist, name);
+      if (near.get(userKey, minute - POLL_SLACK_MIN, minute + POLL_SLACK_MIN, key, nameKey(artist, name))) continue;
+      added += Number(ins.run(userKey, minute, key, id, name, artist, clip(x.album, 300), 0, 0).changes);
+    }
+  });
+  return { added, newest };
+}
+
+function pollState(userKey) {
+  const r = db().prepare('SELECT after_ms, last_at, last_added, last_error FROM export_poll_state WHERE user_key = ?').get(userKey);
+  return {
+    afterMs: r ? Number(r.after_ms) : 0,
+    lastAt: r && r.last_at ? new Date(Number(r.last_at)).toISOString() : null,
+    lastAdded: r ? Number(r.last_added) : 0,
+    lastError: (r && r.last_error) || null,
+  };
+}
+
+function savePollState(userKey, { afterMs, added, error = null, now = Date.now() }) {
+  const keep = afterMs !== undefined && afterMs !== null;
+  db().prepare(`INSERT INTO export_poll_state (user_key, after_ms, last_at, last_added, last_error) VALUES (?,?,?,?,?)
+    ON CONFLICT(user_key) DO UPDATE SET after_ms = CASE WHEN ? THEN MAX(after_ms, excluded.after_ms) ELSE after_ms END,
+      last_at = excluded.last_at, last_added = excluded.last_added, last_error = excluded.last_error`)
+    .run(userKey, keep ? afterMs : 0, now, added || 0, error, keep ? 1 : 0);
+}
+
 function forget(userKey) {
   const c = db();
+  c.prepare('DELETE FROM export_poll_state WHERE user_key = ?').run(userKey);
   for (const t of ['export_plays', 'export_searches', 'export_library']) {
     c.prepare(`DELETE FROM ${t} WHERE user_key = ?`).run(userKey);
   }
@@ -236,15 +312,16 @@ function getSignals(userKey, { now = Date.now(), limit = 50 } = {}) {
   if (s.plays) {
     const artists = new Map();
     const tracks = new Map();
-    const rows = c.prepare('SELECT minute, track_key k, track_id id, name, artist, skipped FROM export_plays WHERE user_key = ?').all(userKey);
+    const rows = c.prepare('SELECT minute, track_key k, track_id id, name, artist, skipped, src FROM export_plays WHERE user_key = ?').all(userKey);
     for (const r of rows) {
       const t = r.minute * 60000;
       const w = (r.skipped ? -0.5 : 1) * 0.5 ** (Math.max(0, now - t) / (HALF_LIFE_DAYS * DAY));
       const ak = norm(r.artist);
       const a = artists.get(ak) || {
-        artist: r.artist, score: 0, plays: 0, full: 0, skips: 0, last: 0, recent: 0,
+        artist: r.artist, score: 0, plays: 0, known: 0, full: 0, skips: 0, last: 0, recent: 0,
       };
       a.score += w; a.plays += 1; a.last = Math.max(a.last, t);
+      if (r.src !== 'poll') a.known += 1; // recently-played says nothing about skips
       if (r.skipped) a.skips += 1; else a.full += 1;
       if (now - t < 60 * DAY) a.recent += 1;
       artists.set(ak, a);
@@ -260,9 +337,9 @@ function getSignals(userKey, { now = Date.now(), limit = 50 } = {}) {
       .map((a) => ({ artist: a.artist, score: round(a.score), plays: a.plays, lastPlayed: iso(a.last) }));
     out.recentArtists = top(artists, limit, 'recent').filter((a) => a.recent > 0)
       .map((a) => ({ artist: a.artist, plays: a.recent }));
-    out.skippedArtists = [...artists.values()].filter((a) => a.plays >= 5 && a.skips / a.plays >= 0.7)
+    out.skippedArtists = [...artists.values()].filter((a) => a.known >= 5 && a.skips / a.known >= 0.7)
       .sort((a, b) => b.plays - a.plays).slice(0, limit)
-      .map((a) => ({ artist: a.artist, plays: a.plays, skipRate: round(a.skips / a.plays) }));
+      .map((a) => ({ artist: a.artist, plays: a.known, skipRate: round(a.skips / a.known) }));
     out.topTracks = top(tracks, limit, 'score').filter((x) => x.score > 0)
       .map((x) => ({ trackId: x.trackId, name: x.name, artist: x.artist, score: round(x.score), plays: x.plays }));
     // loved once, not heard for a year: material for "rediscover"
@@ -292,4 +369,4 @@ function getSignals(userKey, { now = Date.now(), limit = 50 } = {}) {
   return out;
 }
 
-module.exports = { detect, importFile, stats, forget, getSignals };
+module.exports = { detect, importFile, stats, forget, getSignals, addPolled, pollState, savePollState };
