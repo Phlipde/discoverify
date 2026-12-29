@@ -7,7 +7,7 @@ import React, {
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import SongCardContext from './songCardContext';
 import {
-  Button, Check, Cover, LinkButton, SkeletonLine, artistNames, spotifyTrackUrl,
+  Button, Cover, Feature, LinkButton, SkeletonLine, artistNames, spotifyTrackUrl,
 } from './ui';
 
 const STORAGE_KEY = 'dd_songCard';
@@ -27,14 +27,14 @@ export const songCardEnabled = () => {
 export function SongCardToggle() {
   const [on, setOn] = useState(songCardEnabled());
   return (
-    <Check
-      checked={on}
-      onChange={(v) => {
+    <Feature
+      title="Song details card"
+      desc="Click a song’s cover to see tempo, key, mood bars and why it was picked. Applies to this browser only."
+      on={on}
+      onToggle={(v) => {
         try { localStorage.setItem(STORAGE_KEY, v ? '1' : '0'); } catch (e) { /* private mode */ }
         setOn(v);
       }}
-      title="Song details card"
-      desc="Click a song's cover to see tempo, key, mood bars and why it was picked. Applies to this browser."
     />
   );
 }

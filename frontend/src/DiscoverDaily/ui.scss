@@ -1053,3 +1053,46 @@ html { font-size: 106.25%; }               // 17px
 .dd-ai-msg.user { align-self: flex-end; background: var(--dd-surface-2); border: 1px solid var(--dd-border-strong); }
 .dd-ai-msg.model { align-self: flex-start; background: var(--dd-surface-2); }
 textarea.dd-input { box-sizing: border-box; max-width: 100%; width: 100%; resize: vertical; padding: var(--dd-s2) var(--dd-s3); }
+
+// ---- Setting card: title, one sentence, switch, options folded away -------
+.dd-switch {
+    flex: none;
+    width: 52px;
+    height: 32px;
+    border-radius: var(--dd-r-pill);
+    border: 0;
+    padding: 3px;
+    background: var(--dd-border-strong);
+    cursor: pointer;
+    transition: background 0.15s;
+    position: relative;
+    span {
+        display: block;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s;
+    }
+    &[aria-checked='true'] { background: var(--dd-accent); span { transform: translateX(20px); } }
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+    &:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    // 44px touch target without growing the visual
+    &::after { content: ''; position: absolute; inset: -6px -4px; }
+}
+.dd-feature-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--dd-s4);
+}
+.dd-feature-text { min-width: 0; flex: 1; }
+.dd-feature-desc { margin: var(--dd-s1) 0 0; color: var(--dd-muted); font-size: var(--dd-fs-sm); line-height: 1.5; }
+.dd-feature-status { margin: var(--dd-s2) 0 0; font-size: var(--dd-fs-sm); color: var(--dd-accent); }
+.dd-feature-body { margin-top: var(--dd-s4); border-top: 1px solid var(--dd-border); padding-top: var(--dd-s4); }
+
+// ---- Section strip under the page title: the same pills as Tabs, as links --
+.dd-tabs a.dd-tab { display: inline-flex; align-items: center; text-decoration: none; color: var(--dd-text); }
+.dd-tabs a.dd-tab.active { color: #000; }
+.dd-tab.active { background: var(--dd-text); border-color: var(--dd-text); color: #000; }
+.dd-group-title { font-size: var(--dd-fs-sm); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dd-muted); margin: var(--dd-s6) 0 var(--dd-s3); font-weight: 700; }

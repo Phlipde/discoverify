@@ -34,6 +34,57 @@ export function Card({ title, actions, children, footer, tight, id }) {
   );
 }
 
+// One on/off control for the whole app: a labelled switch.
+export function Switch({ checked, onChange, disabled, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={!!checked}
+      aria-label={label}
+      disabled={disabled}
+      className="dd-switch"
+      onClick={() => onChange(!checked)}
+    >
+      <span />
+    </button>
+  );
+}
+
+// The one pattern for a setting: title, one sentence, optional switch on the
+// right, the controls collapsed under "Options" (switch cards: only when on).
+// Cards without a switch show their controls right away (open).
+export function Feature({
+  title, desc, on, onToggle, disabled, status, actions, children, open, footer, id,
+}) {
+  const hasSwitch = typeof onToggle === 'function';
+  const active = !hasSwitch || !!on;
+  const [isOpen, setIsOpen] = useState(!!open);
+  return (
+    <section className="dd-card dd-feature" id={id}>
+      <div className="dd-feature-head">
+        <div className="dd-feature-text">
+          <h2 className="dd-card-title">{title}</h2>
+          {desc ? <p className="dd-feature-desc">{desc}</p> : null}
+          {status && active ? <p className="dd-feature-status">{status}</p> : null}
+        </div>
+        {hasSwitch ? <Switch checked={on} disabled={disabled} label={title} onChange={onToggle} /> : actions || null}
+      </div>
+      {children && active ? (
+        hasSwitch || open === false ? (
+          <details className="dd-details" open={isOpen} onToggle={(e) => setIsOpen(e.currentTarget.open)}>
+            <summary>Options</summary>
+            {children}
+          </details>
+        ) : (
+          <div className="dd-feature-body">{children}</div>
+        )
+      ) : null}
+      {footer && active ? <div className="dd-card-foot">{footer}</div> : null}
+    </section>
+  );
+}
+
 export function Help({ children }) {
   return <p className="dd-help">{children}</p>;
 }

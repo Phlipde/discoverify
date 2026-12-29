@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import DiscoverDailyHelper from '../helpers/DiscoverDailyHelper';
 import {
-  Button, Card, Check, Help, Notice,
+  Button, Check, Feature, Help, Notice,
 } from '../components/ui';
-import Shell from './Shell';
 
 import './discoverDaily.scss';
 
@@ -21,7 +20,8 @@ const LABELS = {
   history: 'suggestion history',
 };
 
-export default function DiscoverDailyData() {
+// Export, import and the Spotify data download, shown under Settings → Account.
+export default function DataTools() {
   const [user, setUser] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -150,8 +150,9 @@ export default function DiscoverDailyData() {
     && (file.parsed.data.taste || file.parsed.data.ratings || file.parsed.data.trackHistory));
 
   return (
-    <Shell title="Data" lead="Take your data with you, or restore your settings from a file." error={error}>
-      <Card title="Export">
+    <>
+      {error ? <Notice kind="err">{error}</Notice> : null}
+      <Feature title="Export" desc="Download everything stored about you as one file." open={false}>
         <Help>
           Downloads one JSON file with everything stored about you: settings, blocklist, ratings,
           taste profile, suggestion history and skipped songs. Your Spotify login and your
@@ -160,9 +161,9 @@ export default function DiscoverDailyData() {
         <Button variant="primary" disabled={!user || !!busy} onClick={doExport}>
           {busy === 'export' ? 'Preparing…' : 'Download export'}
         </Button>
-      </Card>
+      </Feature>
 
-      <Card title="Import settings">
+      <Feature title="Import settings" desc="Restore your settings from an export file." open={false}>
         <Help>
           Reads the settings from an export file: sliders, filters and blocklist, seed source, features,
           weekly mail, ListenBrainz username and extra playlists (matched by name). Your Spotify
@@ -194,9 +195,9 @@ export default function DiscoverDailyData() {
           </div>
         ) : null}
         {done ? <div style={{ marginTop: 'var(--dd-s4)' }}><Notice>{done}</Notice></div> : null}
-      </Card>
+      </Feature>
 
-      <Card title="Spotify data download">
+      <Feature title="Spotify data download" desc="Import your Spotify listening and search history so the daily mix can learn from it." open={false}>
         <Help>
           Request your data in Spotify under Account, Privacy settings, “Download your data”. The
           “Extended streaming history” package holds every play since you joined, the “Account data”
@@ -233,7 +234,7 @@ export default function DiscoverDailyData() {
             ) : null}
           </div>
         ) : null}
-      </Card>
-    </Shell>
+      </Feature>
+    </>
   );
 }
