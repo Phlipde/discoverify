@@ -232,6 +232,14 @@ class DiscoverDailyHelper {
     });
   }
 
+  // action: 'never' | 'always' | 'none'
+  static artistRule(userId, refreshToken, artist, action) {
+    return DiscoverDailyHelper.authedPost('artistRule', userId, refreshToken, {
+      artist,
+      action,
+    });
+  }
+
   static unblockArtist(userId, refreshToken, artistId) {
     return DiscoverDailyHelper.authedPost('unblockArtist', userId, refreshToken, {
       artistId,

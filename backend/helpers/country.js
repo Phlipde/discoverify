@@ -24,22 +24,42 @@ function cleanCodes(list) {
 }
 
 function sanitizeCountry(input, current = {}) {
-  const c = { enabled: false, mode: 'block', codes: [], ...current, ...input };
+  const { normalizeCountry } = require('./rules');
+  const base = normalizeCountry(current);
+  const oldShape = input && ('codes' in input || 'mode' in input);
+  const inp = oldShape
+    ? normalizeCountry({ enabled: base.enabled, ...input })
+    : normalizeCountry({ ...base, ...(input || {}) });
+  // a code is never both: "never" wins a tie
+  const allowed = inp.allowed.filter((c) => !inp.blocked.includes(c));
   return {
-    enabled: !!c.enabled,
-    mode: c.mode === 'allow' ? 'allow' : 'block',
-    codes: cleanCodes(c.codes),
+    enabled: !!inp.enabled,
+    blocked: inp.blocked,
+    allowed,
+    exclusive: !!inp.exclusive && allowed.length > 0,
   };
 }
 
 /** @returns {string|null} reason when the track is filtered out */
 function checkCountry(track, settings) {
-  if (!settings || !settings.enabled || !(settings.codes || []).length) return null;
+  const { normalizeCountry } = require('./rules');
+  const s = normalizeCountry(settings);
+  if (!s.enabled || (!s.blocked.length && !(s.exclusive && s.allowed.length))) return null;
   const country = countryFromIsrc(track);
   if (!country) return null;
-  const listed = settings.codes.includes(country);
-  if (settings.mode === 'allow') return listed ? null : `label country ${country} (not in your list)`;
-  return listed ? `label country ${country} excluded` : null;
+  if (s.blocked.includes(country)) return `label country ${country} excluded`;
+  if (s.exclusive && s.allowed.length && !s.allowed.includes(country)) return `label country ${country} (not in your list)`;
+  return null;
 }
 
-module.exports = { countryFromIsrc, sanitizeCountry, checkCountry, cleanCodes };
+/** True when the label country is on the "always keep" list. */
+function countryAllowed(track, settings) {
+  const { normalizeCountry } = require('./rules');
+  const s = normalizeCountry(settings);
+  const country = countryFromIsrc(track);
+  return !!(s.enabled && country && s.allowed.includes(country));
+}
+
+module.exports = {
+  countryFromIsrc, sanitizeCountry, checkCountry, countryAllowed, cleanCodes,
+};

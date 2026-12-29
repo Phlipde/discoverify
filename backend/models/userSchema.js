@@ -19,6 +19,10 @@ const defaults = () => ({
     // [{ id, name }]
     blockedArtists: [],
     blockedGenres: [...DEFAULT_BLOCKED_GENRES],
+    // "always keep" rules, the counterpart of the never-lists (helpers/rules.js):
+    // a song with one of these artists/genres is kept despite softer rules.
+    // artistCountries = artist home country (MusicBrainz) that counts as "yours".
+    allow: { artists: [], genres: [], artistCountries: [] },
     blockAudiobookPatterns: true,
     // 0 = no limit
     maxDurationMinutes: 0,
@@ -26,7 +30,9 @@ const defaults = () => ({
     // effort, see helpers/language.js.
     language: {
       enabled: false,
+      // always keep these; with `exclusive` also "only these"
       allowed: [],
+      exclusive: false,
       // languages to always leave out (works with or without `allowed`)
       blocked: [],
       // what to do with songs whose language could not be found out
@@ -36,8 +42,8 @@ const defaults = () => ({
       maxLookups: 40,
     },
     // Label country from the ISRC prefix (the label's, not the artist's!).
-    // mode 'allow' = only these countries, 'block' = leave these out.
-    country: { enabled: false, mode: 'block', codes: [] },
+    // blocked = leave out, allowed = always keep, exclusive = only the allowed ones.
+    country: { enabled: false, blocked: [], allowed: [], exclusive: false },
     // Leave out Indian music / push Turkish music back; see helpers/regions.js
     regions: { indian: 'off', turkish: 'off' },
     // Leave out songs far from what you listen to (profile from your top,
@@ -106,9 +112,12 @@ const defaults = () => ({
   extraPlaylists: [],
 });
 
-module.exports = makeModel({
+const User = makeModel({
   table: 'users',
   keyField: 'userId',
   defaults,
   dateFields: ['lastUpdated', 'flaggedAt', 'lastSentAt'],
 });
+
+User.defaultsFn = defaults;
+module.exports = User;

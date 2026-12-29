@@ -15,8 +15,11 @@ function Latest({ s }) {
   const extras = state.extraPlaylists || [];
   const ratings = state.ratings || {};
   const blockedIds = new Set(filters.blockedArtists.map((a) => a.id));
+  const keptIds = new Set(((filters.allow && filters.allow.artists) || []).map((a) => a.id));
 
-  const block = (a) => s.run(async () => { s.apply(await s.call('blockArtist', { id: a.id, name: a.name })); }, `Blocked ${a.name}.`);
+  const rule = (a, action) =>
+    s.run(async () => { s.apply(await s.call('artistRule', { id: a.id, name: a.name }, action)); },
+      action === 'never' ? `Never: ${a.name}.` : action === 'always' ? `Always keep: ${a.name}.` : `Rule removed: ${a.name}.`);
   const rate = (t, r) =>
     s.run(async () => {
       const current = ratings[t.id] || 0;
@@ -43,8 +46,17 @@ function Latest({ s }) {
               <span key={a.id}>
                 {i ? ', ' : ''}
                 {a.name}
-                {blockedIds.has(a.id) ? ' (blocked)' : (
-                  <Button variant="link" size="sm" disabled={s.busy} onClick={() => block(a)} title={`Block ${a.name}`}>block</Button>
+                {blockedIds.has(a.id) || keptIds.has(a.id) ? (
+                  <>
+                    {' '}
+                    ({blockedIds.has(a.id) ? 'never' : 'always'})
+                    <Button variant="link" size="sm" disabled={s.busy} onClick={() => rule(a, 'none')} title={`Remove the rule for ${a.name}`}>undo</Button>
+                  </>
+                ) : (
+                  <>
+                    <Button variant="link" size="sm" disabled={s.busy} onClick={() => rule(a, 'never')} title={`Never suggest ${a.name}`}>never</Button>
+                    <Button variant="link" size="sm" disabled={s.busy} onClick={() => rule(a, 'always')} title={`Always keep ${a.name}, whatever other rules say`}>always</Button>
+                  </>
                 )}
               </span>
             ))}

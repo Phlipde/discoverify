@@ -229,17 +229,25 @@ function checkLanguage(info, settings) {
   const allowed = (settings && settings.allowed) || [];
   const blocked = (settings && settings.blocked) || [];
   if (!settings || !settings.enabled || (!allowed.length && !blocked.length)) return null;
+  // "only these": the always-list also leaves the rest out. Old settings
+  // without the flag meant exactly that.
+  const exclusive = settings.exclusive === undefined ? allowed.length > 0 : !!settings.exclusive;
   if (!info || info.pending) return null; // not looked up yet, decide tomorrow
   if (info.lang === 'instrumental') return null;
   if (!info.lang) {
-    // an exclude-only list can't judge an unknown song, so it is kept
-    return allowed.length && settings.unknown === 'drop' ? 'language unknown' : null;
+    // a list without "only these" can't judge an unknown song, so it is kept
+    return exclusive && allowed.length && settings.unknown === 'drop' ? 'language unknown' : null;
   }
   if (blocked.includes(info.lang)) return `language ${info.lang} excluded (${info.source})`;
-  if (allowed.length && !allowed.includes(info.lang)) {
+  if (exclusive && allowed.length && !allowed.includes(info.lang)) {
     return `language ${info.lang} (${info.source})`;
   }
   return null;
+}
+
+/** True when the song's language is on the "always keep" list. */
+function languageAllowed(info, settings) {
+  return !!(settings && settings.enabled && info && !info.pending && info.lang && (settings.allowed || []).includes(info.lang));
 }
 
 module.exports = {
@@ -249,4 +257,5 @@ module.exports = {
   languageFromCountry,
   resolveLanguages,
   checkLanguage,
+  languageAllowed,
 };

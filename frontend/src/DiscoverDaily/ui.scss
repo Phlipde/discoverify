@@ -1096,3 +1096,41 @@ textarea.dd-input { box-sizing: border-box; max-width: 100%; width: 100%; resize
 .dd-tabs a.dd-tab.active { color: #000; }
 .dd-tab.active { background: var(--dd-text); border-color: var(--dd-text); color: #000; }
 .dd-group-title { font-size: var(--dd-fs-sm); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dd-muted); margin: var(--dd-s6) 0 var(--dd-s3); font-weight: 700; }
+
+
+// never / always rule chips: one pattern for artists, genres, languages, countries
+.dd-rule {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    border-radius: var(--dd-r-pill);
+    background: var(--dd-surface-3);
+    font-size: var(--dd-fs-sm);
+    padding: 0 6px 0 4px;
+    gap: 2px;
+    > .dd-rule-state {
+        min-height: 28px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: var(--dd-r-pill);
+        font: inherit;
+        font-size: var(--dd-fs-xs, 12px);
+        font-weight: 700;
+        cursor: pointer;
+        color: #000;
+        background: var(--dd-border, #444);
+        margin-right: 6px;
+    }
+    &[data-state='never'] > .dd-rule-state { background: #ff6b6b; }
+    &[data-state='always'] > .dd-rule-state { background: var(--dd-accent); }
+    > button.dd-rule-x {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+    }
+    &.pick { padding: 0 14px 0 4px; }
+}

@@ -68,7 +68,7 @@ test('country filter by ISRC prefix: block and allow, missing ISRC kept', () => 
   assert.strictEqual(countryFromIsrc(t('QMABC1234567')), 'US');
   assert.strictEqual(countryFromIsrc(t('')), null);
   const block = sanitizeCountry({ enabled: true, mode: 'block', codes: 'ru, kz,xx1' });
-  assert.deepStrictEqual(block.codes, ['RU', 'KZ']);
+  assert.deepStrictEqual(block.blocked, ['RU', 'KZ']);
   assert.match(checkCountry(t('RUA011100001'), block), /excluded/);
   assert.strictEqual(checkCountry(t('DEA011100001'), block), null);
   assert.strictEqual(checkCountry(t(''), block), null);

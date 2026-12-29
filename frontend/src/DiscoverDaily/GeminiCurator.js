@@ -1,9 +1,9 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useState } from 'react';
-import { Feature, Field, Help } from '../components/ui';
+import { Check, Field, Help } from '../components/ui';
 
 // "Gemini picks": only shown when the server has a Gemini key (state.geminiConfigured).
-export default function GeminiCurator({ state, busy, setFeature }) {
+export function CuratorBody({ state, busy, setFeature }) {
   const cur = (state.features && state.features.geminiCurator) || { enabled: false, count: 30 };
   const [count, setCount] = useState(String(cur.count));
   useEffect(() => setCount(String(cur.count)), [cur.count]);
@@ -16,13 +16,16 @@ export default function GeminiCurator({ state, busy, setFeature }) {
   };
 
   return (
-    <Feature
-      title="Gemini picks"
-      desc="Gemini adds songs of its own to the candidates. They go through the same filters and ranking and show up as “Gemini” in the admin preview."
-      on={!!cur.enabled}
-      disabled={busy}
-      onToggle={(v) => setFeature({ geminiCurator: { ...cur, enabled: v } })}
-    >
+    <>
+      <Check
+        checked={!!cur.enabled}
+        disabled={busy}
+        onChange={(v) => setFeature({ geminiCurator: { ...cur, enabled: v } })}
+        title="Extra song ideas"
+        desc="Gemini adds songs of its own to the candidates. They go through the same filters and ranking and show up as “Gemini” in the admin preview."
+      />
+      {cur.enabled ? (
+        <>
       <Field label="Songs to ask for (10 to 50)">
         <input
           className="dd-input"
@@ -41,6 +44,8 @@ export default function GeminiCurator({ state, busy, setFeature }) {
         blocked. No account details or Spotify tokens. Gemini answers once a
         day; the answer is reused by previews and the real update.
       </Help>
-    </Feature>
+        </>
+      ) : null}
+    </>
   );
 }

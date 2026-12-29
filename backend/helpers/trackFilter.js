@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-syntax */
-const { checkLanguage } = require('./language');
-const { checkCountry } = require('./country');
+const { checkLanguage, languageAllowed } = require('./language');
+const { checkCountry, countryAllowed } = require('./country');
+const rules = require('./rules');
 // Pure filtering rules for candidate tracks. No network calls in here, so
 // everything can be unit tested (see backend/test/trackFilter.test.js).
 
@@ -74,28 +75,34 @@ function looksLikeAudiobook(track) {
  * @returns {{ blocked: boolean, reason?: string }}
  */
 function checkTrack(track, filters, context = {}) {
-  const f = filters || {};
+  const f = rules.normalize(filters);
   const artists = track.artists || [];
   const blockedArtistIds = new Set(
     (f.blockedArtists || []).map((a) => a.id)
   );
+  // an "always" artist is kept despite every softer rule (see rules.js)
+  const artistKept = rules.artistAllowed(track, f.allow);
 
   for (const artist of artists) {
     if (blockedArtistIds.has(artist.id)) {
       return { blocked: true, reason: `blocked artist ${artist.name}` };
     }
-    if (context.aiArtistIds && context.aiArtistIds.has(artist.id)) {
+    if (!artistKept && context.aiArtistIds && context.aiArtistIds.has(artist.id)) {
       return { blocked: true, reason: `AI-flagged artist ${artist.name}` };
     }
   }
 
-  if (f.blockedGenres && f.blockedGenres.length && context.artistGenres) {
+  // an "always" genre on one of the artists keeps the song, too
+  let genreKept = false;
+  if (context.artistGenres) {
+    genreKept = artists.some((a) => rules.allowedGenreHit(context.artistGenres.get(a.id), f.allow.genres));
+  }
+
+  if (!artistKept && f.blockedGenres && f.blockedGenres.length && context.artistGenres) {
     for (const artist of artists) {
-      const hit = genreMatches(
-        context.artistGenres.get(artist.id),
-        f.blockedGenres
-      );
-      if (hit) {
+      const genres = context.artistGenres.get(artist.id);
+      const hit = genreMatches(genres, f.blockedGenres);
+      if (hit && !rules.genreOverruled(hit, genres, f.allow.genres)) {
         return {
           blocked: true,
           reason: `genre "${hit}" (artist ${artist.name})`,
@@ -109,14 +116,20 @@ function checkTrack(track, filters, context = {}) {
     if (hit) return { blocked: true, reason: `audiobook pattern: ${hit}` };
   }
 
-  if (f.country) {
+  const kept = artistKept || genreKept;
+  let exempt = kept;
+
+  if (!kept && f.country) {
     const why = checkCountry(track, f.country);
     if (why) return { blocked: true, reason: why };
+    if (countryAllowed(track, f.country)) exempt = true;
   }
 
-  if (f.language && context.languages) {
-    const why = checkLanguage(context.languages.get(track.id), f.language);
+  if (!kept && f.language && context.languages) {
+    const info = context.languages.get(track.id);
+    const why = checkLanguage(info, f.language);
     if (why) return { blocked: true, reason: why };
+    if (languageAllowed(info, f.language)) exempt = true;
   }
 
   if (f.maxDurationMinutes && track.duration_ms) {
@@ -128,7 +141,7 @@ function checkTrack(track, filters, context = {}) {
     }
   }
 
-  return { blocked: false };
+  return { blocked: false, exempt };
 }
 
 module.exports = {
